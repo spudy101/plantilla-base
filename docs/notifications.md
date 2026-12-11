@@ -322,7 +322,9 @@ su código en `CATEGORY_BY_TYPE`, y `npm run db:seed`.
 
 ## Reglas
 
-- ❌ Nunca instanciar `SESClient`/`SNSClient` directo — usar `EmailNotificationService` / `PushNotificationService`.
+- ❌ Nunca importar el SDK del proveedor en un service — el transporte va detrás de su puerto
+  (`shared/infra/email-sender`, `sms-sender`, `push-sender`) y los services del canal
+  (`EmailNotificationService`, `SmsService`, `PushNotificationService`) lo reciben por `deps`.
 - ❌ Nunca `await crearNotificacion()` en el flujo principal — siempre `setImmediate(() => ...).catch(...)`.
 - ✅ Los tipos y sus templates se definen en el seed (`prisma/seeds/notification-types/`) — no hardcodear templates.
 - ✅ Los tipos se consultan por `code`, nunca por id.

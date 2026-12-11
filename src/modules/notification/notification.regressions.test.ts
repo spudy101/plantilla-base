@@ -11,33 +11,14 @@ jest.mock('../audit/audit.service', () => ({ record: jest.fn() }));
 jest.mock('./utils/notification-count.util', () => ({ emitCountUpdate: jest.fn() }));
 jest.mock('../../shared/database/unit-of-work', () => ({ run: jest.fn((work: () => unknown) => work()) }));
 
-const mockSend = jest.fn();
-jest.mock('@aws-sdk/client-sns', () => {
-  const actual = jest.requireActual('@aws-sdk/client-sns');
-  return { ...actual, SNSClient: jest.fn().mockImplementation(() => ({ send: mockSend })) };
-});
-
 import { fixture } from 'tests/helpers/mock';
-import pushNotificationServiceModule from './services/push-notification.service';
-const { PushNotificationService } = pushNotificationServiceModule;
 import notificationCreationServiceModule from './services/notification-creation.service';
 const { NotificationCreationService } = notificationCreationServiceModule;
 
 beforeEach(() => jest.clearAllMocks());
 
-describe('PushNotificationService.registrarDispositivo', () => {
-  // Antes usaba this._snsClient (null hasta el primer uso del getter) → en un proceso recién
-  // levantado registrar un dispositivo fallaba siempre con 500.
-  it('funciona en frío, sin cliente SNS inyectado ni usado antes', async () => {
-    mockSend.mockResolvedValue({ EndpointArn: 'arn:aws:sns:endpoint/1' });
-    const service = new PushNotificationService();
-    Object.defineProperty(service, 'PLATFORM_ARNS', { value: { ios: 'arn:ios', android: 'arn:android' } });
-
-    await expect(service.registrarDispositivo('fcm-token', 'android', 'u-1')).resolves.toBe('arn:aws:sns:endpoint/1');
-    // crear + leer atributos (+ habilitar, porque el doble no devuelve atributos)
-    expect(mockSend).toHaveBeenCalled();
-  });
-});
+// La regresión del cliente SNS en frío (registrar un dispositivo fallaba con 500 en un proceso
+// recién levantado) se cubre donde vive ahora ese cliente: shared/infra/push-sender.test.ts.
 
 describe('NotificationCreationService: entidad relacionada', () => {
   // Antes se escribía relatedEntity_type / relatedEntity_id: columnas inexistentes que Sequelize
