@@ -30,8 +30,11 @@ const {
   PrivacyPolicyCreatedResponseDTO
 } = privacyPolicyAdminDtoModule;
 
+/** Lo único que se usa de privacyPolicyAdminRepository (SOLID: I). */
+type PrivacyPolicyAdminRepositoryPort = Pick<typeof privacyPolicyAdminRepository, 'createVersion' | 'findAllPaginated' | 'findById' | 'findByVersion'>;
+
 class PrivacyPolicyAdminService {
-  privacyPolicyAdminRepository: typeof privacyPolicyAdminRepository;
+  privacyPolicyAdminRepository: PrivacyPolicyAdminRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -205,7 +208,7 @@ class PrivacyPolicyAdminService {
 namespace PrivacyPolicyAdminService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    privacyPolicyAdminRepository?: typeof privacyPolicyAdminRepository;
+    privacyPolicyAdminRepository?: PrivacyPolicyAdminRepositoryPort;
     notifier?: typeof notifier;
   }
 }

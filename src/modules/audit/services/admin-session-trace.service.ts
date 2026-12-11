@@ -74,9 +74,14 @@ function _isHydratable(entityTable: string | null, entityId: string | null) {
   return Boolean(entityTable && entityId && ENTITY_REGISTRY[entityTable]);
 }
 
+/** Lo único que se usa de auditLogRepository (SOLID: I). */
+type AuditLogRepositoryPort = Pick<typeof auditLogRepository, 'countBySessionIds' | 'findEntityRefsBySession' | 'findPaginatedWithExecutor'>;
+/** Lo único que se usa de userSessionRepository (SOLID: I). */
+type UserSessionRepositoryPort = Pick<typeof userSessionRepository, 'buildWhere' | 'findById' | 'findByIdWithDeviceAndUser' | 'findPaginatedWithDeviceAndUser'>;
+
 class AdminSessionTraceService {
-  auditLogRepository: typeof auditLogRepository;
-  userSessionRepository: typeof userSessionRepository;
+  auditLogRepository: AuditLogRepositoryPort;
+  userSessionRepository: UserSessionRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -204,8 +209,8 @@ class AdminSessionTraceService {
 namespace AdminSessionTraceService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    auditLogRepository?: typeof auditLogRepository;
-    userSessionRepository?: typeof userSessionRepository;
+    auditLogRepository?: AuditLogRepositoryPort;
+    userSessionRepository?: UserSessionRepositoryPort;
   }
 }
 

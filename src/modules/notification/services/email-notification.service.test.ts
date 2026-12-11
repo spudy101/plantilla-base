@@ -1,27 +1,15 @@
-// tests/unit/modules/schemas/notification/services/email-notification.service.test.ts
+// src/modules/notification/services/email-notification.service.test.ts
 //
-// EmailNotificationService — canal de email vía AWS SES. Probamos la orquestación de
-// enviarNotificacion (soporte por categoría, templates ausentes, ruta con/ sin adjuntos y
-// propagación de errores) y los dos caminos de envío real (enviarEmail / enviarEmailConAdjuntos):
-// supresión por rebotes duros y que cada envío pase por callProvider (breaker, reintentos, timeout y
-// log se prueban en provider-call.util.test). SES, callProvider, suppression y masking se mockean para no tocar AWS ni depender de su implementación real. Además se cubren los
-// helpers puros de plantillas/adjuntos (_reemplazarVariables, _envolverEnLayout, _normalizarAdjunto).
-
-jest.mock('@aws-sdk/client-ses', () => ({
-  SESClient: class {},
-  SendEmailCommand: class { constructor(public params: unknown) {} },
-  SendRawEmailCommand: class { constructor(public params: unknown) {} }
-}));
-
-jest.mock('../../../shared/infra/provider-call.util', () => ({ callProvider: jest.fn() }));
+// EmailNotificationService — canal de email. Se prueba la lógica de negocio con dobles del puerto
+// EmailSender y del servicio de supresión, inyectados por constructor: (1) enviarNotificacion →
+// soporte por categoría, templates ausentes, ruta con/sin adjuntos y propagación de errores;
+// (2) enviarEmail / enviarEmailConAdjuntos → omisión por rebotes duros (con su auditoría) y el
+// mensaje que recibe el puerto; (3) los helpers puros de plantillas y adjuntos.
+// El transporte (SES, MIME, límite de tamaño) se prueba en shared/infra/email-sender.test.ts.
 
 jest.mock('../../../shared/security/masking.util', () => ({
   maskEmail: jest.fn().mockReturnValue('m***@test.cl'),
   redactPayload: jest.fn(p => p)
-}));
-
-jest.mock('./email-suppression.service', () => ({
-  isSuppressed: jest.fn().mockResolvedValue(false)
 }));
 
 jest.mock('../../../shared/observability/logger.util', () => ({
@@ -30,29 +18,26 @@ jest.mock('../../../shared/observability/logger.util', () => ({
 }));
 jest.mock('../../audit/audit.service', () => ({ record: jest.fn() }));
 
-jest.mock('../../../shared/constants', () => ({
-  notifications: { ses: { fromEmail: 'no-reply@test.cl', logoUrl: 'https://logo.test/x.png' } },
-  aws: { region: 'us-east-1', accessKeyId: 'ak', secretAccessKey: 'sk' }
-}));
-
 import { mocked, fixture } from 'tests/helpers/mock';
-import * as providerCallModule from '../../../shared/infra/provider-call.util';
-const callProvider = mocked(providerCallModule.callProvider);
-import emailSuppressionModule from './email-suppression.service';
-const emailSuppression = mocked(emailSuppressionModule);
 import auditServiceModule from '../../audit/audit.service';
 const logAudit = mocked(auditServiceModule).record;
-import service from './email-notification.service';
+import emailNotificationServiceModule from './email-notification.service';
+const { EmailNotificationService } = emailNotificationServiceModule;
 
 const DEST = 'user@test.cl';
 
-describe('EmailNotificationService', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    emailSuppression.isSuppressed.mockResolvedValue(false);
-    callProvider.mockResolvedValue({ MessageId: 'ses-msg-1' });
-  });
+let emailSender: { send: jest.Mock };
+let emailSuppressionService: { isSuppressed: jest.Mock };
+let service: InstanceType<typeof EmailNotificationService>;
 
+beforeEach(() => {
+  jest.clearAllMocks();
+  emailSender = { send: jest.fn().mockResolvedValue({ messageId: 'ses-msg-1' }) };
+  emailSuppressionService = { isSuppressed: jest.fn().mockResolvedValue(false) };
+  service = new EmailNotificationService({ emailSender, emailSuppressionService });
+});
+
+describe('EmailNotificationService', () => {
   describe('enviarNotificacion', () => {
     const notificationType = {
       code: 'WELCOME',
@@ -67,6 +52,7 @@ describe('EmailNotificationService', () => {
       const result = await service.enviarNotificacion(DEST, fixture(nt), { nombre: 'Ana' });
 
       expect(result).toBeNull();
+      expect(emailSender.send).not.toHaveBeenCalled();
     });
 
     it('retorna null si faltan los templates de email', async () => {
@@ -75,10 +61,11 @@ describe('EmailNotificationService', () => {
       const result = await service.enviarNotificacion(DEST, fixture(nt), {});
 
       expect(result).toBeNull();
+      expect(emailSender.send).not.toHaveBeenCalled();
     });
 
     it('delega en enviarEmail cuando no hay adjuntos', async () => {
-      const spy = jest.spyOn(service, 'enviarEmail').mockResolvedValue(fixture({ MessageId: 'x' }));
+      const spy = jest.spyOn(service, 'enviarEmail').mockResolvedValue({ messageId: 'x' });
 
       await service.enviarNotificacion(DEST, fixture(notificationType), { nombre: 'Ana' }, 'notif-1');
 
@@ -87,7 +74,7 @@ describe('EmailNotificationService', () => {
     });
 
     it('delega en enviarEmailConAdjuntos cuando hay adjuntos válidos', async () => {
-      const spy = jest.spyOn(service, 'enviarEmailConAdjuntos').mockResolvedValue(fixture({ MessageId: 'x' }));
+      const spy = jest.spyOn(service, 'enviarEmailConAdjuntos').mockResolvedValue({ messageId: 'x' });
       const datos = { nombre: 'Ana', attachments: [{ filename: 'c.pdf', content: 'BASE64==' }] };
 
       await service.enviarNotificacion(DEST, fixture(notificationType), datos, 'notif-2');
@@ -103,51 +90,63 @@ describe('EmailNotificationService', () => {
     });
 
     it('propaga el error si el envío falla', async () => {
-      const spy = jest.spyOn(service, 'enviarEmail').mockRejectedValue(new Error('boom'));
+      emailSender.send.mockRejectedValue(new Error('boom'));
 
       await expect(service.enviarNotificacion(DEST, fixture(notificationType), { nombre: 'Ana' }))
         .rejects.toThrow('boom');
-
-      spy.mockRestore();
     });
 
     it('trata la ausencia de categoría como que sí soporta email (default true)', async () => {
-      const spy = jest.spyOn(service, 'enviarEmail').mockResolvedValue(fixture({ MessageId: 'x' }));
       const nt = { code: 'W', emailSubjectTemplate: 'S', emailBodyTemplate: 'B', category: null };
 
       await service.enviarNotificacion(DEST, nt, {});
 
-      expect(spy).toHaveBeenCalled();
-      spy.mockRestore();
+      expect(emailSender.send).toHaveBeenCalled();
     });
   });
 
   describe('enviarEmail', () => {
     it('omite el envío y audita si la dirección está suprimida', async () => {
-      emailSuppression.isSuppressed.mockResolvedValue(true);
+      emailSuppressionService.isSuppressed.mockResolvedValue(true);
 
       const result = await service.enviarEmail(DEST, 'S', '<p>hi</p>', '', 'notif-3');
 
       expect(result).toBeNull();
-      expect(logAudit).toHaveBeenCalledWith('EMAIL_SUPPRESSED_SEND_SKIPPED', expect.objectContaining({ actorId: 'system', details: expect.objectContaining({ notificationId: 'notif-3' }), entityType: 'EmailBounceSuppression' })
+      expect(logAudit).toHaveBeenCalledWith(
+        'EMAIL_SUPPRESSED_SEND_SKIPPED',
+        expect.objectContaining({
+          actorId: 'system',
+          details: expect.objectContaining({ notificationId: 'notif-3' }),
+          entityType: 'EmailBounceSuppression'
+        })
       );
-      expect(callProvider).not.toHaveBeenCalled();
+      expect(emailSender.send).not.toHaveBeenCalled();
     });
 
-    it('envía por callProvider (producto ses) y pasa la señal de timeout a SES', async () => {
-      const send = jest.fn().mockResolvedValue({ MessageId: 'ses-ok' });
-      service._sesClient = fixture({ send });
-      callProvider.mockImplementation((_call, fn) => fn(new AbortController().signal));
+    it('entrega el mensaje al puerto con el contexto de la notificación', async () => {
+      emailSender.send.mockResolvedValue({ messageId: 'ses-ok' });
 
       const result = await service.enviarEmail(DEST, 'S', '<p>hi</p>', 'texto', 'notif-4');
 
-      expect(callProvider).toHaveBeenCalledWith({ product: 'ses', endpoint: 'SES:SendEmailCommand', notificationId: 'notif-4' }, expect.any(Function));
-      expect(send).toHaveBeenCalledWith(expect.anything(), { abortSignal: expect.any(AbortSignal) });
-      expect(result).toEqual({ MessageId: 'ses-ok' });
+      expect(emailSender.send).toHaveBeenCalledWith(
+        { to: DEST, subject: 'S', html: '<p>hi</p>', text: 'texto' },
+        { notificationId: 'notif-4' }
+      );
+      expect(result).toEqual({ messageId: 'ses-ok' });
     });
 
-    it('propaga el error de callProvider (fallo o circuito abierto)', async () => {
-      callProvider.mockRejectedValue(new Error('SES down'));
+    it('sin cuerpo en texto plano no manda la alternativa de texto', async () => {
+      await service.enviarEmail(DEST, 'S', '<p>hi</p>');
+
+      expect(emailSender.send).toHaveBeenCalledWith(
+        { to: DEST, subject: 'S', html: '<p>hi</p>' },
+        { notificationId: null }
+      );
+    });
+
+    it('propaga el error del puerto (fallo del proveedor o circuito abierto)', async () => {
+      emailSender.send.mockRejectedValue(new Error('SES down'));
+
       await expect(service.enviarEmail(DEST, 'S', '<p>hi</p>')).rejects.toThrow('SES down');
     });
   });
@@ -156,32 +155,30 @@ describe('EmailNotificationService', () => {
     const adjuntos = [{ filename: 'c.pdf', contentType: 'application/pdf', base64: 'QUJD' }];
 
     it('omite el envío y audita si la dirección está suprimida', async () => {
-      emailSuppression.isSuppressed.mockResolvedValue(true);
+      emailSuppressionService.isSuppressed.mockResolvedValue(true);
 
       const result = await service.enviarEmailConAdjuntos(DEST, 'S', '<p>hi</p>', adjuntos);
 
       expect(result).toBeNull();
       expect(logAudit).toHaveBeenCalledWith('EMAIL_SUPPRESSED_SEND_SKIPPED', expect.objectContaining({ actorId: 'system' }));
+      expect(emailSender.send).not.toHaveBeenCalled();
     });
 
-    it('lanza error si el email supera el límite de 10 MB', async () => {
-      const enorme = [{ filename: 'big.bin', contentType: 'application/octet-stream', base64: 'A'.repeat(11 * 1024 * 1024) }];
-
-      await expect(service.enviarEmailConAdjuntos(DEST, 'S', '<p>hi</p>', enorme)).rejects.toThrow(/10 MB/);
-      expect(callProvider).not.toHaveBeenCalled();
-    });
-
-    it('envía por callProvider con SendRawEmailCommand', async () => {
-      callProvider.mockResolvedValue({ MessageId: 'ses-raw-ok' });
+    it('entrega el mensaje con sus adjuntos al puerto', async () => {
+      emailSender.send.mockResolvedValue({ messageId: 'ses-raw-ok' });
 
       const result = await service.enviarEmailConAdjuntos(DEST, 'S', '<p>hi</p>', adjuntos, 'notif-5');
 
-      expect(callProvider).toHaveBeenCalledWith({ product: 'ses', endpoint: 'SES:SendRawEmailCommand', notificationId: 'notif-5' }, expect.any(Function));
-      expect(result).toEqual({ MessageId: 'ses-raw-ok' });
+      expect(emailSender.send).toHaveBeenCalledWith(
+        { to: DEST, subject: 'S', html: '<p>hi</p>', attachments: adjuntos },
+        { notificationId: 'notif-5' }
+      );
+      expect(result).toEqual({ messageId: 'ses-raw-ok' });
     });
 
-    it('propaga el error de callProvider', async () => {
-      callProvider.mockRejectedValue(new Error('raw fail'));
+    it('propaga el error del puerto', async () => {
+      emailSender.send.mockRejectedValue(new Error('raw fail'));
+
       await expect(service.enviarEmailConAdjuntos(DEST, 'S', '<p>hi</p>', adjuntos)).rejects.toThrow('raw fail');
     });
   });
@@ -193,7 +190,7 @@ describe('EmailNotificationService', () => {
 
       const result = service.enviarEmailConPdf(DEST, 'S', '<p>hi</p>', pdf, 'doc.pdf');
 
-      expect(result).toBe('delegado');
+      expect(result).toBe(fixture('delegado'));
       expect(spy).toHaveBeenCalledWith(DEST, 'S', '<p>hi</p>', [
         { filename: 'doc.pdf', contentType: 'application/pdf', base64: pdf.toString('base64') }
       ]);

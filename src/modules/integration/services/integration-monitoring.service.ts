@@ -14,8 +14,11 @@ const { ProvidersHealthDTO, FallbackEventDTO } = integrationMonitoringDtoModule;
 
 const FALLBACK_ENTITY = { entityType: 'ProviderFallbackEvent', entityTable: 'provider_fallback_events' };
 
+/** Lo único que se usa de providerFallbackRepository (SOLID: I). */
+type ProviderFallbackRepositoryPort = Pick<typeof providerFallbackRepository, 'countActive' | 'findAllPaginated'>;
+
 class IntegrationMonitoringService {
-  providerFallbackRepository: typeof providerFallbackRepository;
+  providerFallbackRepository: ProviderFallbackRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -70,7 +73,7 @@ class IntegrationMonitoringService {
 namespace IntegrationMonitoringService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    providerFallbackRepository?: typeof providerFallbackRepository;
+    providerFallbackRepository?: ProviderFallbackRepositoryPort;
   }
 }
 

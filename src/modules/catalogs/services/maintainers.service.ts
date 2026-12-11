@@ -39,16 +39,21 @@ const {
 const PRIVACY_POLICY_CACHE_KEY = 'cache:privacy-policy:active';
 const PRIVACY_POLICY_CACHE_TTL_SECONDS = 43200; // 12 horas
 
+/** Lo único que se usa de documentTypeRepository (SOLID: I). */
+type DocumentTypeRepositoryPort = Pick<typeof documentTypeRepository, 'findAllVisibleToClient'>;
+/** Lo único que se usa de privacyPolicyRepository (SOLID: I). */
+type PrivacyPolicyRepositoryPort = Pick<typeof privacyPolicyRepository, 'findActive'>;
+
 class MaintainersService {
   genderRepository: typeof genderRepository;
-  documentTypeRepository: typeof documentTypeRepository;
+  documentTypeRepository: DocumentTypeRepositoryPort;
   phonePrefixRepository: typeof phonePrefixRepository;
   avatarRepository: typeof avatarRepository;
   avatarThemeRepository: typeof avatarThemeRepository;
   countryRepository: typeof countryRepository;
   departmentRepository: typeof departmentRepository;
   cityRepository: typeof cityRepository;
-  privacyPolicyRepository: typeof privacyPolicyRepository;
+  privacyPolicyRepository: PrivacyPolicyRepositoryPort;
   roleRepository: typeof roleRepository;
   notificationTypeRepository: typeof notificationTypeRepository;
 
@@ -258,14 +263,14 @@ namespace MaintainersService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     genderRepository?: typeof genderRepository;
-    documentTypeRepository?: typeof documentTypeRepository;
+    documentTypeRepository?: DocumentTypeRepositoryPort;
     phonePrefixRepository?: typeof phonePrefixRepository;
     avatarRepository?: typeof avatarRepository;
     avatarThemeRepository?: typeof avatarThemeRepository;
     countryRepository?: typeof countryRepository;
     departmentRepository?: typeof departmentRepository;
     cityRepository?: typeof cityRepository;
-    privacyPolicyRepository?: typeof privacyPolicyRepository;
+    privacyPolicyRepository?: PrivacyPolicyRepositoryPort;
     roleRepository?: typeof roleRepository;
     notificationTypeRepository?: typeof notificationTypeRepository;
   }

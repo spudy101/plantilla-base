@@ -13,13 +13,16 @@ const SHA256_HEX = /^[a-f0-9]{64}$/i;
 
 const ENTITY = { entityType: 'EmailBounceSuppression', entityTable: 'email_bounce_suppressions' };
 
+/** Lo único que se usa de emailBounceSuppressionRepo (SOLID: I). */
+type EmailBounceSuppressionRepoPort = Pick<typeof emailBounceSuppressionRepo, 'isSuppressed' | 'lift' | 'registerHardBounce'>;
+
 class EmailSuppressionService {
   /**
    * Dependencias inyectables (SOLID: D):
    *   new EmailSuppressionService({ emailBounceSuppressionRepo: fake })
    * @param {object} [deps]
    */
-  emailBounceSuppressionRepo: typeof emailBounceSuppressionRepo;
+  emailBounceSuppressionRepo: EmailBounceSuppressionRepoPort;
   /** Regla de negocio fija, expuesta para el admin */
   readonly threshold: number;
 
@@ -122,7 +125,7 @@ class EmailSuppressionService {
 namespace EmailSuppressionService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    emailBounceSuppressionRepo?: typeof emailBounceSuppressionRepo;
+    emailBounceSuppressionRepo?: EmailBounceSuppressionRepoPort;
   }
 }
 

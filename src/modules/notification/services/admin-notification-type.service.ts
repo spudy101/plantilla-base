@@ -18,10 +18,17 @@ const {
   CreateDirectNotificationResponseDTO
 } = adminNotificationTypeDtoModule;
 
+/** Lo único que se usa de notificationCategoryRepository (SOLID: I). */
+type NotificationCategoryRepositoryPort = Pick<typeof notificationCategoryRepository, 'findById'>;
+/** Lo único que se usa de notificationTypeRepository (SOLID: I). */
+type NotificationTypeRepositoryPort = Pick<typeof notificationTypeRepository, 'findAllPaginated' | 'findById' | 'update'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findByUserId'>;
+
 class NotificationTypeService {
-  notificationTypeRepository: typeof notificationTypeRepository;
-  notificationCategoryRepository: typeof notificationCategoryRepository;
-  userRepository: typeof userRepository;
+  notificationTypeRepository: NotificationTypeRepositoryPort;
+  notificationCategoryRepository: NotificationCategoryRepositoryPort;
+  userRepository: UserRepositoryPort;
   NotificationUtil: typeof NotificationUtil;
 
   /**
@@ -171,9 +178,9 @@ class NotificationTypeService {
 namespace NotificationTypeService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    notificationTypeRepository?: typeof notificationTypeRepository;
-    notificationCategoryRepository?: typeof notificationCategoryRepository;
-    userRepository?: typeof userRepository;
+    notificationTypeRepository?: NotificationTypeRepositoryPort;
+    notificationCategoryRepository?: NotificationCategoryRepositoryPort;
+    userRepository?: UserRepositoryPort;
     NotificationUtil?: typeof NotificationUtil;
   }
 }

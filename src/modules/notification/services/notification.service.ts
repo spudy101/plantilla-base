@@ -18,11 +18,18 @@ import type { GlobalNotificationListQuery, NotificationFeedQuery, PersonalNotifi
 const { audit } = auditModule;
 
 
+/** Lo único que se usa de globalNotificationReadRepository (SOLID: I). */
+type GlobalNotificationReadRepositoryPort = Pick<typeof globalNotificationReadRepository, 'bulkMarkAsRead' | 'getReadIdsByUser'>;
+/** Lo único que se usa de globalNotificationRepository (SOLID: I). */
+type GlobalNotificationRepositoryPort = Pick<typeof globalNotificationRepository, 'countUnreadByUser' | 'findActiveNotifications'>;
+/** Lo único que se usa de notificationRepository (SOLID: I). */
+type NotificationRepositoryPort = Pick<typeof notificationRepository, 'countUnreadByUser' | 'findAllByUser' | 'findByUserPaginated' | 'markAsReadByIds'>;
+
 class NotificationService {
   unitOfWork: typeof unitOfWork;
-  notificationRepository: typeof notificationRepository;
-  globalNotificationRepository: typeof globalNotificationRepository;
-  globalNotificationReadRepository: typeof globalNotificationReadRepository;
+  notificationRepository: NotificationRepositoryPort;
+  globalNotificationRepository: GlobalNotificationRepositoryPort;
+  globalNotificationReadRepository: GlobalNotificationReadRepositoryPort;
   notificationCreationService: typeof notificationCreationService;
 
   /**
@@ -257,9 +264,9 @@ namespace NotificationService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
-    notificationRepository?: typeof notificationRepository;
-    globalNotificationRepository?: typeof globalNotificationRepository;
-    globalNotificationReadRepository?: typeof globalNotificationReadRepository;
+    notificationRepository?: NotificationRepositoryPort;
+    globalNotificationRepository?: GlobalNotificationRepositoryPort;
+    globalNotificationReadRepository?: GlobalNotificationReadRepositoryPort;
     notificationCreationService?: typeof notificationCreationService;
   }
 }

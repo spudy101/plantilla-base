@@ -1,13 +1,12 @@
 import type { SmsDeliveryAttempt } from '../../../shared/database/generated/prisma/client';
-import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
-/** Lo único que se usa del cliente SNS (un doble de test solo necesita send). */
-type SnsSender = Pick<InstanceType<typeof SNSClient>, 'send'>;
 import loggerUtilModule from '../../../shared/observability/logger.util';
 const { logger } = loggerUtilModule;
-import { callProvider, CircuitOpenError, AWS_CLIENT_OPTIONS } from '../../../shared/infra/provider-call.util';
+import { CircuitOpenError } from '../../../shared/infra/provider-call.util';
+import smsSender from '../../../shared/infra/sms-sender';
+import type { SmsSender } from '../../../shared/infra/sms-sender';
 import EncryptionUtil from '../../../shared/security/encryption.util';
 import constantsModule from '../../../shared/constants';
-const { MOCKS, aws } = constantsModule;
+const { MOCKS } = constantsModule;
 import smsDeliveryAttemptRepository from '../repositories/sms-delivery-attempt.repository';
 import catalogsModule from '../../catalogs';
 const { phonePrefixRepository } = catalogsModule;
@@ -15,45 +14,33 @@ import errorMessageModule from '../../../shared/utils/error-message.util';
 
 const { errorMessage } = errorMessageModule;
 
+/** Lo único que se usa del repositorio de intentos (SOLID: I). */
+type SmsAttemptStore = Pick<typeof smsDeliveryAttemptRepository, 'createAttempt' | 'markSent' | 'markFailed'>;
+/** Lo único que se usa del catálogo de prefijos (SOLID: I). */
+type PhonePrefixReader = Pick<typeof phonePrefixRepository, 'findById'>;
 
-// === Envío de SMS vía AWS SNS ===
-// Canal de SMS transaccional / OTP. Proveedor: AWS SNS. AWS es infraestructura fail-open: no se
-// gatea por estado. El circuit breaker sobre el producto 'aws_sms' protege ante fallos de envío, y
-// cada intento queda en sms_delivery_attempts (y su llamada, en los logs/métricas de CloudWatch).
-
-const PRODUCT = 'aws_sms';
-const ENDPOINT = 'SNS:PublishCommand:SMS';
+// === Canal de SMS ===
+// Canal de SMS transaccional / OTP. Acá vive la lógica de negocio: el modo mock de entornos no
+// productivos, el registro de cada intento en sms_delivery_attempts, el hash del teléfono y el
+// armado del E.164. El transporte está detrás del puerto SmsSender (shared/infra/sms-sender), que
+// pone la llamada bajo su circuit breaker; si el circuito está abierto el intento queda marcado
+// como fallido y el llamador recibe circuitOpen.
 
 class SmsService {
-  smsDeliveryAttemptRepository: typeof smsDeliveryAttemptRepository;
-  phonePrefixRepository: typeof phonePrefixRepository;
-  _snsClient: SnsSender | null;
+  smsDeliveryAttemptRepository: SmsAttemptStore;
+  phonePrefixRepository: PhonePrefixReader;
+  smsSender: SmsSender;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
    * reales; en tests u otros contextos se pueden reemplazar:
-   *   new SmsService({ smsDeliveryAttemptRepository: fake })
+   *   new SmsService({ smsDeliveryAttemptRepository: fake, smsSender: fake })
    * @param {object} [deps]
    */
   constructor(deps: SmsService.Deps = {}) {
     this.smsDeliveryAttemptRepository = deps.smsDeliveryAttemptRepository ?? smsDeliveryAttemptRepository;
     this.phonePrefixRepository = deps.phonePrefixRepository ?? phonePrefixRepository;
-    // Sin snsClient se crea el cliente real al primer uso (getter snsClient)
-    this._snsClient = deps.snsClient ?? null;
-  }
-
-  get snsClient(): SnsSender {
-    if (!this._snsClient) {
-      this._snsClient = new SNSClient({
-        ...AWS_CLIENT_OPTIONS,
-        region: aws.region,
-        credentials: {
-          accessKeyId: aws.accessKeyId,
-          secretAccessKey: aws.secretAccessKey
-        }
-      });
-    }
-    return this._snsClient;
+    this.smsSender = deps.smsSender ?? smsSender;
   }
 
   /**
@@ -82,11 +69,11 @@ class SmsService {
     const attempt = await this.smsDeliveryAttemptRepository.createAttempt({
       userId,
       phoneHash,
-      provider: PRODUCT,
+      provider: this.smsSender.name,
       purpose
     });
 
-    // Modo mock (no-producción): no se golpea AWS SNS. El OTP ya se generó fijo (123456) en el
+    // Modo mock (no-producción): no se golpea al proveedor. El OTP ya se generó fijo (123456) en el
     // flujo que llama; aquí marcamos el intento como enviado y registramos el consumo simulado.
     if (MOCKS.EXTERNAL_PROVIDERS) {
       return this._mockEnvio(attempt);
@@ -94,17 +81,15 @@ class SmsService {
 
     try {
       // El intento (teléfono hasheado, propósito, messageId) queda en sms_delivery_attempts.
-      const result = await callProvider({ product: PRODUCT, endpoint: ENDPOINT }, abortSignal =>
-        this._ejecutarEnvio({ phoneNumber, message }, abortSignal)
-      );
+      const result = await this.smsSender.send({ phoneNumber, message });
       await this.smsDeliveryAttemptRepository.markSent(attempt.smsDeliveryAttemptId, {
-        providerMessageId: result.messageId || null
+        providerMessageId: result.messageId
       });
       return { success: true, attemptId: attempt.smsDeliveryAttemptId };
     } catch (error) {
       if (error instanceof CircuitOpenError) {
         await this.smsDeliveryAttemptRepository.markFailed(attempt.smsDeliveryAttemptId, {
-          lastError: 'Circuit breaker abierto — SMS (AWS SNS) no disponible'
+          lastError: 'Circuit breaker abierto — SMS no disponible'
         });
         return {
           success: false,
@@ -148,7 +133,7 @@ class SmsService {
   }
 
   /**
-   * Envío simulado: marca el intento como enviado y registra el consumo mock. NO llama a AWS SNS
+   * Envío simulado: marca el intento como enviado y registra el consumo mock. NO llama al proveedor
    * ni al circuit breaker.
    * @private
    */
@@ -163,25 +148,6 @@ class SmsService {
     });
 
     return { success: true, attemptId: attempt.smsDeliveryAttemptId, mock: true };
-  }
-
-  /**
-   * Ejecuta el envío real por AWS SNS (SMS transaccional).
-   * @returns {Promise<{ messageId: string }>}
-   * @private
-   */
-  async _ejecutarEnvio({ phoneNumber, message }: { phoneNumber: string; message: string }, abortSignal?: AbortSignal) {
-    const response = await this.snsClient.send(
-      new PublishCommand({
-        Message: message,
-        PhoneNumber: phoneNumber,
-        MessageAttributes: {
-          'AWS.SNS.SMS.SMSType': { DataType: 'String', StringValue: 'Transactional' }
-        }
-      }),
-      { abortSignal }
-    );
-    return { messageId: response.MessageId || null };
   }
 
   /**
@@ -221,9 +187,9 @@ namespace SmsService {
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    smsDeliveryAttemptRepository?: typeof smsDeliveryAttemptRepository;
-    phonePrefixRepository?: typeof phonePrefixRepository;
-    snsClient?: SnsSender;
+    smsDeliveryAttemptRepository?: SmsAttemptStore;
+    phonePrefixRepository?: PhonePrefixReader;
+    smsSender?: SmsSender;
   }
 }
 

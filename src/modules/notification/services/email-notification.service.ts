@@ -1,10 +1,8 @@
-import { SESClient, SendEmailCommand, SendRawEmailCommand } from '@aws-sdk/client-ses';
 import loggerUtilModule from '../../../shared/observability/logger.util';
 const { logger } = loggerUtilModule;
-import constantsModule from '../../../shared/constants';
-const { notifications, aws } = constantsModule;
-import { callProvider, AWS_CLIENT_OPTIONS } from '../../../shared/infra/provider-call.util';
 import MaskingUtil from '../../../shared/security/masking.util';
+import emailSender from '../../../shared/infra/email-sender';
+import type { EmailAttachment, EmailSender, EmailSendResult } from '../../../shared/infra/email-sender';
 import emailSuppressionService from './email-suppression.service';
 import NotificationContentUtil from '../utils/notification-content.util';
 import type * as Types from '../notification.types';
@@ -15,38 +13,24 @@ import auditModule from '../../audit';
 const { audit } = auditModule;
 
 
-// Límite de tamaño del mensaje raw de SES (SendRawEmailCommand): 10 MB incluyendo adjuntos en base64.
-const SES_RAW_MAX_BYTES = 10 * 1024 * 1024;
+// Canal de email. Acá vive solo la lógica de negocio del email: qué se envía (plantillas del tipo,
+// layout de la categoría), a quién no se le envía (lista de supresión por rebotes duros) y qué
+// queda auditado. El transporte — proveedor, comandos, MIME, límites — está detrás del puerto
+// EmailSender (shared/infra/email-sender), así que cambiar de proveedor no toca este archivo.
 
 class EmailNotificationService {
-  emailSuppressionService: typeof emailSuppressionService;
-  declare _sesClient?: InstanceType<typeof SESClient>;
+  emailSuppressionService: Pick<typeof emailSuppressionService, 'isSuppressed'>;
+  emailSender: EmailSender;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
    * reales; en tests u otros contextos se pueden reemplazar:
-   *   new EmailNotificationService({ emailSuppressionService: fake })
+   *   new EmailNotificationService({ emailSender: fake })
    * @param {object} [deps]
    */
   constructor(deps: EmailNotificationService.Deps = {}) {
     this.emailSuppressionService = deps.emailSuppressionService ?? emailSuppressionService;
-  }
-
-  // Lazy getter: SESClient se instancia la primera vez que se usa,
-  // no al hacer require(). Esto evita que aws.region sea undefined
-  // en tests donde los mocks aún no están listos al momento del require().
-  get sesClient() {
-    if (!this._sesClient) {
-      this._sesClient = new SESClient({
-        ...AWS_CLIENT_OPTIONS,
-        region: aws.region,
-        credentials: {
-          accessKeyId: aws.accessKeyId,
-          secretAccessKey: aws.secretAccessKey
-        }
-      });
-    }
-    return this._sesClient;
+    this.emailSender = deps.emailSender ?? emailSender;
   }
 
   /**
@@ -80,7 +64,7 @@ class EmailNotificationService {
 
       // Los adjuntos (ej: un PDF de comprobante) viajan en metadata.attachments y son específicos
       // del envío, no del tipo: el mismo diseño de email se reutiliza lleve o no adjunto. Si hay
-      // adjuntos válidos se usa la ruta raw (SendRawEmail); si no, el envío simple de siempre.
+      // adjuntos válidos se usa la ruta con adjuntos; si no, el envío simple de siempre.
       const adjuntos = this._resolverAdjuntos(datos);
       if (adjuntos.length > 0) {
         return await this.enviarEmailConAdjuntos(destinatario, asunto, cuerpoHtml, adjuntos, notificationId);
@@ -98,7 +82,7 @@ class EmailNotificationService {
   }
 
   /**
-   * Envía un email usando AWS SES
+   * Envía un email
    * @param {string} destinatario - Email del destinatario
    * @param {string} asunto       - Asunto del email
    * @param {string} cuerpoHtml   - Cuerpo del email en HTML
@@ -111,43 +95,18 @@ class EmailNotificationService {
     cuerpoHtml: string,
     cuerpoTexto = '',
     notificationId: string | null = null
-  ) {
-    // Suppression list: si la dirección acumuló rebotes duros no se envía (protege la reputación
-    // de envío de SES). No es un error de envío — se omite silenciosamente y se audita.
-    if (await this.emailSuppressionService.isSuppressed(destinatario)) {
-      logger.warn('[EmailNotification] Envío omitido: dirección suprimida por rebotes duros', {
-        destinatario: MaskingUtil.maskEmail(destinatario)
-      });
-      await audit.record('EMAIL_SUPPRESSED_SEND_SKIPPED', {
-        actorId: 'system',
-        details: { maskedEmail: MaskingUtil.maskEmail(destinatario), notificationId },
-        entityType: 'EmailBounceSuppression',
-        entityTable: 'email_bounce_suppressions'
-      });
+  ): Promise<EmailSendResult | null> {
+    if (await this._estaSuprimido(destinatario, notificationId, 'Envío omitido')) {
       return null;
     }
 
     try {
-      const params = {
-        Source: notifications.ses.fromEmail,
-        Destination: { ToAddresses: [destinatario] },
-        Message: {
-          Subject: { Data: asunto, Charset: 'UTF-8' },
-          Body: {
-            Html: { Data: cuerpoHtml, Charset: 'UTF-8' },
-            ...(cuerpoTexto && {
-              Text: { Data: cuerpoTexto, Charset: 'UTF-8' }
-            })
-          }
-        }
-      };
-
-      const command = new SendEmailCommand(params);
-      const response = await callProvider({ product: 'ses', endpoint: 'SES:SendEmailCommand', notificationId }, abortSignal =>
-        this.sesClient.send(command, { abortSignal })
+      const result = await this.emailSender.send(
+        { to: destinatario, subject: asunto, html: cuerpoHtml, ...(cuerpoTexto ? { text: cuerpoTexto } : {}) },
+        { notificationId }
       );
-      logger.info('Email enviado exitosamente', { destinatario, messageId: response.MessageId });
-      return response;
+      logger.info('Email enviado exitosamente', { destinatario, messageId: result.messageId });
+      return result;
     } catch (error) {
       logger.warn('Error al enviar email', { error: errorMessage(error), destinatario, asunto });
       throw error;
@@ -155,7 +114,7 @@ class EmailNotificationService {
   }
 
   /**
-   * Envía un email con uno o más archivos adjuntos usando SES SendRawEmailCommand.
+   * Envía un email con uno o más archivos adjuntos.
    * Ruta general para adjuntos (PDF, imágenes, etc.). Para emails sin adjunto usar enviarEmail().
    *
    * @param {string} destinatario - Email del destinatario
@@ -170,37 +129,22 @@ class EmailNotificationService {
     cuerpoHtml: string,
     adjuntos: EmailNotificationService.Attachment[],
     notificationId: string | null = null
-  ) {
-    // Suppression list: misma protección de reputación que enviarEmail (rebotes duros → no se envía).
-    if (await this.emailSuppressionService.isSuppressed(destinatario)) {
-      logger.warn('[EmailNotification] Envío con adjuntos omitido: dirección suprimida por rebotes duros', {
-        destinatario: MaskingUtil.maskEmail(destinatario)
-      });
-      await audit.record('EMAIL_SUPPRESSED_SEND_SKIPPED', {
-        actorId: 'system',
-        details: { maskedEmail: MaskingUtil.maskEmail(destinatario), notificationId },
-        entityType: 'EmailBounceSuppression',
-        entityTable: 'email_bounce_suppressions'
-      });
+  ): Promise<EmailSendResult | null> {
+    if (await this._estaSuprimido(destinatario, notificationId, 'Envío con adjuntos omitido')) {
       return null;
     }
 
-    const rawEmail = this._construirMimeConAdjuntos(destinatario, asunto, cuerpoHtml, adjuntos);
-    if (Buffer.byteLength(rawEmail) > SES_RAW_MAX_BYTES) {
-      throw new Error('El email con adjuntos supera el límite de 10 MB de SES');
-    }
-
-    const command = new SendRawEmailCommand({ RawMessage: { Data: Buffer.from(rawEmail) } });
     try {
-      const response = await callProvider({ product: 'ses', endpoint: 'SES:SendRawEmailCommand', notificationId }, abortSignal =>
-        this.sesClient.send(command, { abortSignal })
+      const result = await this.emailSender.send(
+        { to: destinatario, subject: asunto, html: cuerpoHtml, attachments: adjuntos },
+        { notificationId }
       );
       logger.info('Email con adjuntos enviado exitosamente', {
         destinatario,
         adjuntos: adjuntos.length,
-        messageId: response.MessageId
+        messageId: result.messageId
       });
-      return response;
+      return result;
     } catch (error) {
       logger.warn('Error al enviar email con adjuntos', { error: errorMessage(error), destinatario });
       throw error;
@@ -223,44 +167,25 @@ class EmailNotificationService {
   }
 
   /**
-   * Construye el mensaje MIME multipart/mixed (cuerpo HTML + N adjuntos), todo en base64 para
-   * transportar UTF-8 y binarios sin corromperse.
+   * Lista de supresión: si la dirección acumuló rebotes duros no se envía (protege la reputación de
+   * envío del dominio). No es un error de envío — se omite y queda auditado.
    * @private
    */
-  _construirMimeConAdjuntos(destinatario: string, asunto: string, cuerpoHtml: string, adjuntos: EmailNotificationService.Attachment[]) {
-    const boundary = `BaseProjectMIME${Date.now()}`;
-    const from = notifications.ses.fromEmail;
-    const asuntoEncoded = `=?UTF-8?B?${Buffer.from(asunto).toString('base64')}?=`;
-
-    const parts = [
-      `From: ${from}`,
-      `To: ${destinatario}`,
-      `Subject: ${asuntoEncoded}`,
-      'MIME-Version: 1.0',
-      `Content-Type: multipart/mixed; boundary="${boundary}"`,
-      '',
-      `--${boundary}`,
-      'Content-Type: text/html; charset=UTF-8',
-      'Content-Transfer-Encoding: base64',
-      '',
-      Buffer.from(cuerpoHtml, 'utf-8').toString('base64'),
-      ''
-    ];
-
-    for (const adj of adjuntos) {
-      parts.push(
-        `--${boundary}`,
-        `Content-Type: ${adj.contentType}`,
-        'Content-Transfer-Encoding: base64',
-        `Content-Disposition: attachment; filename="${adj.filename}"`,
-        '',
-        adj.base64,
-        ''
-      );
+  async _estaSuprimido(destinatario: string, notificationId: string | null, motivo: string) {
+    if (!(await this.emailSuppressionService.isSuppressed(destinatario))) {
+      return false;
     }
 
-    parts.push(`--${boundary}--`);
-    return parts.join('\r\n');
+    logger.warn(`[EmailNotification] ${motivo}: dirección suprimida por rebotes duros`, {
+      destinatario: MaskingUtil.maskEmail(destinatario)
+    });
+    await audit.record('EMAIL_SUPPRESSED_SEND_SKIPPED', {
+      actorId: 'system',
+      details: { maskedEmail: MaskingUtil.maskEmail(destinatario), notificationId },
+      entityType: 'EmailBounceSuppression',
+      entityTable: 'email_bounce_suppressions'
+    });
+    return true;
   }
 
   /**
@@ -339,18 +264,15 @@ class EmailNotificationService {
 
 // eslint-disable-next-line @typescript-eslint/no-namespace
 namespace EmailNotificationService {
-  /** Adjunto ya normalizado (contenido en base64). */
-  export interface Attachment {
-    filename: string;
-    contentType: string;
-    base64: string;
-  }
+  /** Adjunto ya normalizado (contenido en base64). La forma la define el puerto de envío. */
+  export type Attachment = EmailAttachment;
 
   export type TemplateSource = Types.EmailTemplateSource;
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    emailSuppressionService?: typeof emailSuppressionService;
+    emailSuppressionService?: Pick<typeof emailSuppressionService, 'isSuppressed'>;
+    emailSender?: EmailSender;
   }
 }
 

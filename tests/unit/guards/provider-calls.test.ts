@@ -25,7 +25,26 @@ const sourceFiles = walk(path.join(ROOT, 'src'));
 // los reintentos propios del SDK.
 const CLIENTS_UNDER_CALL_PROVIDER = /new\s+(SESClient|SNSClient|S3Client)\(\s*\{([^}]*)/g;
 
+// SDK de un proveedor externo (correo, SMS, push, storage). No incluye clientes HTTP genéricos como
+// axios: la regla es sobre el proveedor, no sobre el transporte.
+const PROVIDER_SDK =
+  /(?:from|require\()\s*['"](?:@aws-sdk\/[^'"]+|aws-sdk|nodemailer|twilio|firebase-admin|@sendgrid\/[^'"]+)['"]/;
+const isAdapter = (f: string) => rel(f).startsWith('src/shared/infra/');
+
 describe('Guardas — llamadas a proveedores externos', () => {
+  it('el SDK de un proveedor solo se importa en los adaptadores de shared/infra', () => {
+    // Un service que importe el SDK vuelve a atar la lógica de negocio al proveedor: el transporte va
+    // detrás de un puerto (shared/infra/email-sender, sms-sender, push-sender) y se inyecta por deps.
+    // Si esta guarda falla, la corrección es mover la llamada al adaptador, no ampliar la excepción.
+    const offenders = sourceFiles.filter(f => !isAdapter(f) && PROVIDER_SDK.test(fs.readFileSync(f, 'utf8'))).map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it('hay adaptadores que sí importan un SDK (la guarda no quedó vacía por un cambio de forma)', () => {
+    const adapters = sourceFiles.filter(f => isAdapter(f) && PROVIDER_SDK.test(fs.readFileSync(f, 'utf8')));
+    expect(adapters.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('los clientes SES/SNS/S3 se crean con AWS_CLIENT_OPTIONS (sin reintentos propios del SDK)', () => {
     const offenders = sourceFiles.flatMap(f => {
       const src = fs.readFileSync(f, 'utf8');

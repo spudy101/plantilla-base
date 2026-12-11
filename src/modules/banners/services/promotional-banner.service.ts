@@ -10,8 +10,11 @@ const { audit } = auditModule;
 const CACHE_TTL_MS = 60000;
 let cache: { data: ReturnType<typeof toPublicBannerList> | null; expiresAt: number } = { data: null, expiresAt: 0 };
 
+/** Lo único que se usa de systemGlobalConfigRepository (SOLID: I). */
+type SystemGlobalConfigRepositoryPort = Pick<typeof systemGlobalConfigRepository, 'findActive'>;
+
 class PromotionalBannerPublicService {
-  systemGlobalConfigRepository: typeof systemGlobalConfigRepository;
+  systemGlobalConfigRepository: SystemGlobalConfigRepositoryPort;
 
   /**
    * @param {object} [deps]
@@ -53,7 +56,7 @@ class PromotionalBannerPublicService {
 namespace PromotionalBannerPublicService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    systemGlobalConfigRepository?: typeof systemGlobalConfigRepository;
+    systemGlobalConfigRepository?: SystemGlobalConfigRepositoryPort;
   }
 }
 

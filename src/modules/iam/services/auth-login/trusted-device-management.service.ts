@@ -13,8 +13,11 @@ const { TrustedDeviceListDTO, TrustedDeviceUpdateDTO } = authLoginDtoModule;
 import auditModule from '../../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de trustedDeviceRepository (SOLID: I). */
+type TrustedDeviceRepositoryPort = Pick<typeof trustedDeviceRepository, 'approve' | 'block' | 'countTrusted' | 'findAllByUserWithSessions' | 'findAllPending' | 'findByFingerprint' | 'findByIdAndUser' | 'rename' | 'unblock'>;
+
 class TrustedDeviceManagementService {
-  trustedDeviceRepository: typeof trustedDeviceRepository;
+  trustedDeviceRepository: TrustedDeviceRepositoryPort;
 
   /**
    * @param {object} [deps] Dependencias inyectables (SOLID: D). Las provee la fachada
@@ -233,7 +236,7 @@ class TrustedDeviceManagementService {
 namespace TrustedDeviceManagementService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    trustedDeviceRepository?: typeof trustedDeviceRepository;
+    trustedDeviceRepository?: TrustedDeviceRepositoryPort;
   }
 }
 

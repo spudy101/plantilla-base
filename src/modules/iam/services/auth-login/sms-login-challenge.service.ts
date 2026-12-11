@@ -30,10 +30,17 @@ const SMS_MAX_ATTEMPTS = 5;
 const SMS_CODE_MIN = 100000;
 const SMS_CODE_MAX = 999999;
 
+/** Lo único que se usa de userLoginAttemptRepository (SOLID: I). */
+type UserLoginAttemptRepositoryPort = Pick<typeof userLoginAttemptRepository, 'recordAttempt'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findWithPrimaryPhone'>;
+/** Lo único que se usa de verificationCodeRepository (SOLID: I). */
+type VerificationCodeRepositoryPort = Pick<typeof verificationCodeRepository, 'create' | 'findActiveByContact' | 'incrementAttempts' | 'markAsVerified' | 'secondsUntilNewCode'>;
+
 class SmsLoginChallengeService {
-  userRepository: typeof userRepository;
-  userLoginAttemptRepository: typeof userLoginAttemptRepository;
-  verificationCodeRepository: typeof verificationCodeRepository;
+  userRepository: UserRepositoryPort;
+  userLoginAttemptRepository: UserLoginAttemptRepositoryPort;
+  verificationCodeRepository: VerificationCodeRepositoryPort;
   SmsService: typeof SmsService;
 
   /**
@@ -180,9 +187,9 @@ class SmsLoginChallengeService {
 namespace SmsLoginChallengeService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userRepository?: typeof userRepository;
-    userLoginAttemptRepository?: typeof userLoginAttemptRepository;
-    verificationCodeRepository?: typeof verificationCodeRepository;
+    userRepository?: UserRepositoryPort;
+    userLoginAttemptRepository?: UserLoginAttemptRepositoryPort;
+    verificationCodeRepository?: VerificationCodeRepositoryPort;
     SmsService?: typeof SmsService;
   }
 }

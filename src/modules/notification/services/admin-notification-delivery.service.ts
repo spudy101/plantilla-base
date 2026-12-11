@@ -11,8 +11,11 @@ import type { DeliveryListQuery } from '../requests/notification.request';
 type DeliveryFilters = NonNullable<Parameters<(typeof deliveryRepo)['findAllForAdmin']>[0]>;
 const { audit } = auditModule;
 
+/** Lo único que se usa de deliveryRepo (SOLID: I). */
+type DeliveryRepoPort = Pick<typeof deliveryRepo, 'findAllForAdmin' | 'findByIdWithNotification'>;
+
 class AdminNotificationDeliveryService {
-  deliveryRepo: typeof deliveryRepo;
+  deliveryRepo: DeliveryRepoPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones reales:
@@ -67,7 +70,7 @@ class AdminNotificationDeliveryService {
 namespace AdminNotificationDeliveryService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    deliveryRepo?: typeof deliveryRepo;
+    deliveryRepo?: DeliveryRepoPort;
   }
 }
 

@@ -33,9 +33,14 @@ const LOGIN_ACTIONS = [
   'REFRESH_TOKEN_REUSE_ATTACK' // reuso de refresh token detectado
 ];
 
+/** Lo único que se usa de auditLogRepository (SOLID: I). */
+type AuditLogRepositoryPort = Pick<typeof auditLogRepository, 'findAuthAttemptsPaginated'>;
+/** Lo único que se usa de userSessionRepository (SOLID: I). */
+type UserSessionRepositoryPort = Pick<typeof userSessionRepository, 'buildWhere' | 'closeSession' | 'findById' | 'findPaginatedWithDeviceAndUser'>;
+
 class AdminAuthSessionService {
-  userSessionRepository: typeof userSessionRepository;
-  auditLogRepository: typeof auditLogRepository;
+  userSessionRepository: UserSessionRepositoryPort;
+  auditLogRepository: AuditLogRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -217,8 +222,8 @@ class AdminAuthSessionService {
 namespace AdminAuthSessionService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userSessionRepository?: typeof userSessionRepository;
-    auditLogRepository?: typeof auditLogRepository;
+    userSessionRepository?: UserSessionRepositoryPort;
+    auditLogRepository?: AuditLogRepositoryPort;
     notifier?: typeof notifier;
   }
 }

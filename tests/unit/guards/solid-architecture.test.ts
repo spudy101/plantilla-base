@@ -149,4 +149,53 @@ describe('SOLID — guardas de arquitectura', () => {
       .map(rel);
     expect(offenders).toEqual([]);
   });
+
+  it('los services tipan cada repositorio con el contrato mínimo que usan, no con la implementación (I)', () => {
+    // `userRepository: typeof userRepository` ata el service a la forma completa del repositorio: si
+    // este cambia una firma que el service no usa, el service igual rompe. El contrato mínimo es
+    // `Pick<typeof userRepository, 'findById' | …>` — solo los métodos que llama.
+    // Única excepción: cuando el objeto viaja entero a otro colaborador (se le pasa `this.repo`, o se
+    // reenvía el propio `deps`), porque ahí el contrato lo fija quien lo recibe.
+    const offenders: string[] = [];
+
+    for (const file of sourceFiles.filter(isService)) {
+      const src = read(file);
+      const ids = new Set<string>();
+      for (const [, names] of src.matchAll(/^import\s+(?!type)(.+?)\s+from\s+['"][^'"]*\.repository['"]/gm)) {
+        if (names!.trim().startsWith('{')) {
+          for (const part of names!.replace(/[{}]/g, '').split(',')) {
+            const id = part.split(/\s+as\s+/).pop()!.trim();
+            if (id) ids.add(id);
+          }
+        } else {
+          ids.add(names!.split(',')[0]!.trim());
+        }
+      }
+      // Repositorios que llegan por el index de otro módulo: const { phonePrefixRepository } = catalogsModule;
+      for (const [, destructured] of src.matchAll(/^const\s*\{([^}]*)\}\s*=\s*\w+Module;/gm)) {
+        for (const part of destructured!.split(',')) {
+          const id = part.split(':').pop()!.trim();
+          if (/(Repository|Repo)$/.test(id)) ids.add(id);
+        }
+      }
+
+      // Se reenvía el objeto de dependencias completo: lo tipa quien lo recibe.
+      if (/\(\s*deps\s*\)/.test(src)) continue;
+
+      for (const id of ids) {
+        if (!new RegExp(`^\\s*${id}: typeof ${id};\\s*$`, 'm').test(src)) continue;
+
+        // ¿El campo se entrega entero a otro colaborador? Se mira qué sigue a cada `this.<id>`:
+        // `.` es una llamada y `=` es la asignación del constructor; cualquier otra cosa es un pase.
+        const passedWhole = [...src.matchAll(new RegExp(`this\\.${id}(?![\\w])`, 'g'))].some(match => {
+          const after = src.slice(match.index + match[0].length);
+          return !/^\./.test(after) && !/^\s*=[^=]/.test(after);
+        });
+
+        if (!passedWhole) offenders.push(`${rel(file)} (${id})`);
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
 });

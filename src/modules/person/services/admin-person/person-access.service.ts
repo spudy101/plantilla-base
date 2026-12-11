@@ -23,10 +23,15 @@ const { assertNotDeleted, isClientRole } = personGuardsModule;
 import auditModule from '../../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de roleRepository (SOLID: I). */
+type RoleRepositoryPort = Pick<typeof roleRepository, 'findById'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findAdminTarget' | 'setActiveStatus' | 'update'>;
+
 class PersonAccessService {
   unitOfWork: typeof unitOfWork;
-  userRepository: typeof userRepository;
-  roleRepository: typeof roleRepository;
+  userRepository: UserRepositoryPort;
+  roleRepository: RoleRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -221,8 +226,8 @@ namespace PersonAccessService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
-    userRepository?: typeof userRepository;
-    roleRepository?: typeof roleRepository;
+    userRepository?: UserRepositoryPort;
+    roleRepository?: RoleRepositoryPort;
     notifier?: typeof notifier;
   }
 }

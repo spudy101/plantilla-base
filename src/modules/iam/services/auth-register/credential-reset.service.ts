@@ -29,12 +29,21 @@ const { audit } = auditModule;
 const RESET_TOKEN_BYTES = 32;
 const MS_PER_MINUTE = 60 * 1000;
 
+/** Lo único que se usa de credentialResetRepository (SOLID: I). */
+type CredentialResetRepositoryPort = Pick<typeof credentialResetRepository, 'createResetToken' | 'findValidTokenWithUser' | 'invalidateUserTokens' | 'markAsUsed'>;
+/** Lo único que se usa de personContactRepository (SOLID: I). */
+type PersonContactRepositoryPort = Pick<typeof personContactRepository, 'findByEmailWithUser'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'update' | 'updatePassword'>;
+/** Lo único que se usa de userSessionRepository (SOLID: I). */
+type UserSessionRepositoryPort = Pick<typeof userSessionRepository, 'closeAllByUser'>;
+
 class CredentialResetService {
   unitOfWork: typeof unitOfWork;
-  userRepository: typeof userRepository;
-  personContactRepository: typeof personContactRepository;
-  credentialResetRepository: typeof credentialResetRepository;
-  userSessionRepository: typeof userSessionRepository;
+  userRepository: UserRepositoryPort;
+  personContactRepository: PersonContactRepositoryPort;
+  credentialResetRepository: CredentialResetRepositoryPort;
+  userSessionRepository: UserSessionRepositoryPort;
   notifier: typeof notifier;
   kycSharedUtil: typeof KycSharedUtil;
 
@@ -252,10 +261,10 @@ namespace CredentialResetService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
-    userRepository?: typeof userRepository;
-    personContactRepository?: typeof personContactRepository;
-    credentialResetRepository?: typeof credentialResetRepository;
-    userSessionRepository?: typeof userSessionRepository;
+    userRepository?: UserRepositoryPort;
+    personContactRepository?: PersonContactRepositoryPort;
+    credentialResetRepository?: CredentialResetRepositoryPort;
+    userSessionRepository?: UserSessionRepositoryPort;
     notifier?: typeof notifier;
     kycSharedUtil?: typeof KycSharedUtil;
   }

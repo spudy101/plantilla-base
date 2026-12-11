@@ -26,13 +26,22 @@ const { CreateUserDTO } = adminPersonDtoModule;
 import auditModule from '../../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de personContactRepository (SOLID: I). */
+type PersonContactRepositoryPort = Pick<typeof personContactRepository, 'create'>;
+/** Lo único que se usa de personRepository (SOLID: I). */
+type PersonRepositoryPort = Pick<typeof personRepository, 'create'>;
+/** Lo único que se usa de roleRepository (SOLID: I). */
+type RoleRepositoryPort = Pick<typeof roleRepository, 'findByName'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'createWithPassword' | 'findByUserId'>;
+
 class PersonCreationService {
   unitOfWork: typeof unitOfWork;
   profileHelper: typeof ProfileHelper;
-  userRepository: typeof userRepository;
-  personRepository: typeof personRepository;
-  personContactRepository: typeof personContactRepository;
-  roleRepository: typeof roleRepository;
+  userRepository: UserRepositoryPort;
+  personRepository: PersonRepositoryPort;
+  personContactRepository: PersonContactRepositoryPort;
+  roleRepository: RoleRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -179,10 +188,10 @@ namespace PersonCreationService {
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
     profileHelper?: typeof ProfileHelper;
-    userRepository?: typeof userRepository;
-    personRepository?: typeof personRepository;
-    personContactRepository?: typeof personContactRepository;
-    roleRepository?: typeof roleRepository;
+    userRepository?: UserRepositoryPort;
+    personRepository?: PersonRepositoryPort;
+    personContactRepository?: PersonContactRepositoryPort;
+    roleRepository?: RoleRepositoryPort;
     notifier?: typeof notifier;
   }
 }

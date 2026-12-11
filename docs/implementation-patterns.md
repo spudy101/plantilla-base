@@ -57,9 +57,12 @@ import myRepository from '../repositories/my.repository';
 import myResponse from '../responses/my.response';
 const { MyListResponseDTO, MyDetailResponseDTO } = myResponse;
 
+/** Lo único que se usa de myRepository (SOLID: I). */
+type MyRepositoryPort = Pick<typeof myRepository, 'findAllPaginated' | 'findById'>;
+
 class MyService {
   unitOfWork: typeof unitOfWork;
-  myRepository: typeof myRepository;
+  myRepository: MyRepositoryPort;
 
   // SOLID (D): dependencias por constructor, con la implementación real como default.
   constructor(deps: MyService.Deps = {}) {
@@ -104,7 +107,7 @@ class MyService {
 namespace MyService {
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
-    myRepository?: typeof myRepository;
+    myRepository?: MyRepositoryPort;
   }
   export interface CreateInput {
     name: string;
@@ -119,8 +122,14 @@ export default Object.assign(new MyService(), { MyService });
 > (los repositorios toman la transacción solos), y **nunca** el cliente de Prisma en un service — si necesitas
 > un filtro, crea un método con nombre de negocio en el repositorio (`findByNames`, `findActive`,
 > `searchPaginated`…). Los tipos de las filas sí: `import type { User } from '…/generated/prisma/client'`.
-> ✅ Si el service usa pocos métodos de un repositorio, tipa la dependencia con `Pick<typeof myRepository, 'a' | 'b'>`
-> en el propio service (ver `src/modules/audit/services/admin-operation.service.ts`).
+> ✅ **Cada repositorio se tipa con el contrato mínimo** que el service usa: `Pick<typeof myRepository, 'a' | 'b'>`,
+> declarado en el propio service como `MyRepositoryPort`. Así un cambio de firma en un método que el service no
+> llama no lo rompe. Única excepción: cuando el objeto viaja entero a otro colaborador (se le pasa `this.repo`, o
+> se reenvía el propio `deps`), porque ahí el contrato lo fija quien lo recibe. Lo verifica la guarda
+> `tests/unit/guards/solid-architecture.test.ts`.
+> ✅ **El SDK de un proveedor externo no entra a un service.** Correo, SMS, push y storage van detrás de un puerto
+> de `shared/infra/` (`email-sender`, `sms-sender`, `push-sender`), inyectado por `deps`: el service decide *qué*
+> se manda y a quién no, el adaptador *cómo* se pone en la red. Lo verifica `tests/unit/guards/provider-calls.test.ts`.
 > ✅ Listados: el contrato completo está en `src/shared/http/pagination.ts`. La query llega **ya validada y
 > tipada** (`MyListQuery`): el service no vuelve a interpretar strings. La metadata sale **siempre** de
 > `pageMetadata` / `pageOf`: `{ pagination, sort, filters? }`, con el orden y los filtros aplicados.

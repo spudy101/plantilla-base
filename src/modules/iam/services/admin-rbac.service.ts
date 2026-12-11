@@ -29,10 +29,13 @@ const {
   RolePermissionOverrideDTO
 } = adminRbacDtoModule;
 
+/** Lo único que se usa de rolePermissionOverrideRepository (SOLID: I). */
+type RolePermissionOverrideRepositoryPort = Pick<typeof rolePermissionOverrideRepository, 'create' | 'deleteById' | 'existsOverride' | 'findById' | 'findByRole'>;
+
 class AdminRbacService {
   RbacService: typeof RbacService;
   notifier: typeof notifier;
-  rolePermissionOverrideRepository: typeof rolePermissionOverrideRepository;
+  rolePermissionOverrideRepository: RolePermissionOverrideRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -194,7 +197,7 @@ namespace AdminRbacService {
   export interface Deps {
     RbacService?: typeof RbacService;
     notifier?: typeof notifier;
-    rolePermissionOverrideRepository?: typeof rolePermissionOverrideRepository;
+    rolePermissionOverrideRepository?: RolePermissionOverrideRepositoryPort;
   }
 }
 

@@ -7,8 +7,11 @@ import type { ChangeLogListQuery } from '../requests/audit.request';
 
 type ChangeLogFilters = Parameters<(typeof userChangeLogRepository)['findAllPaginated']>[0];
 
+/** Lo único que se usa de userChangeLogRepository (SOLID: I). */
+type UserChangeLogRepositoryPort = Pick<typeof userChangeLogRepository, 'findAllPaginated'>;
+
 class ChangeLogService {
-  userChangeLogRepository: typeof userChangeLogRepository;
+  userChangeLogRepository: UserChangeLogRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -47,7 +50,7 @@ class ChangeLogService {
 namespace ChangeLogService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userChangeLogRepository?: typeof userChangeLogRepository;
+    userChangeLogRepository?: UserChangeLogRepositoryPort;
   }
 }
 

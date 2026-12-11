@@ -18,9 +18,14 @@ import auditModule from '../../../audit';
 const { audit } = auditModule;
 import type { AuditActionKey } from '../../../audit';
 
+/** Lo único que se usa de privacyPolicyRepository (SOLID: I). */
+type PrivacyPolicyRepositoryPort = Pick<typeof privacyPolicyRepository, 'findActive'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'updatePrivacyPolicy'>;
+
 class LoginPolicyGateService {
-  userRepository: typeof userRepository;
-  privacyPolicyRepository: typeof privacyPolicyRepository;
+  userRepository: UserRepositoryPort;
+  privacyPolicyRepository: PrivacyPolicyRepositoryPort;
   consentRecorder: typeof consentRecorder;
 
   /**
@@ -122,8 +127,8 @@ class LoginPolicyGateService {
 namespace LoginPolicyGateService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userRepository?: typeof userRepository;
-    privacyPolicyRepository?: typeof privacyPolicyRepository;
+    userRepository?: UserRepositoryPort;
+    privacyPolicyRepository?: PrivacyPolicyRepositoryPort;
     consentRecorder?: typeof consentRecorder;
   }
 }

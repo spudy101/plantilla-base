@@ -151,10 +151,22 @@ Si necesitas otra semántica, usa otro nombre en vez de redefinir el método del
 ## I — Interface Segregation
 
 1. **Cada repositorio declara sus operaciones** (arriba): uno de solo inserción no carga con `update`/`delete`.
-   Cuando un service usa pocos métodos de un repositorio, declara la dependencia con `Pick` en el propio service
-   (`type AuditReader = Pick<typeof auditLogRepository, 'findByCorrelationId'>`, ver `admin-operation.service.ts`
-   y `audit.service.ts`). No hay un archivo central de puertos: el tipo se deriva del repositorio real.
-2. **Métodos con nombre de negocio** en vez de un `findAll(where)` genérico que obliga al service a
+2. **Cada service tipa sus repositorios con el contrato mínimo que usa**, declarado en el propio service:
+
+   ```ts
+   /** Lo único que se usa de userRepository (SOLID: I). */
+   type UserRepositoryPort = Pick<typeof userRepository, 'findByUserId' | 'update'>;
+   ```
+
+   `userRepository: typeof userRepository` ataría el service a la forma completa del repositorio: un cambio de
+   firma en un método que no usa lo rompería igual. No hay un archivo central de puertos — el tipo se deriva del
+   repositorio real, así que el contrato no se puede desincronizar de la implementación.
+
+   **Única excepción:** cuando el objeto viaja entero a otro colaborador (se le pasa `this.repo` a un sub-service,
+   o se reenvía el propio `deps`), el contrato lo fija quien lo recibe y la dependencia queda como `typeof repo`.
+   Pasa en las fachadas (`admin-user.service.ts`, `mfa.service.ts`) y en quienes reenvían `deps` a un helper
+   (`internal-user-*.service.ts`). Lo verifica la guarda `tests/unit/guards/solid-architecture.test.ts`.
+3. **Métodos con nombre de negocio** en vez de un `findAll(where)` genérico que obliga al service a
    conocer el ORM (los "antes" son de la época de Sequelize):
 
 | Antes (en el service) | Ahora |
@@ -240,8 +252,8 @@ generado (`import type { User } from '…/generated/prisma/client'`): son la for
 - **Código de `shared/`** que consulta la base (`auth.middleware`, `rbac.service`,
   `mfa-status.util`, `resilience-config.util`) pasa por repositorios cargados de forma diferida.
   `require` diferido porque esos módulos se cargan al arrancar y un import directo crearía un ciclo.
-- **Clientes de infraestructura** (SNS, S3) se inyectan: `new PushNotificationService({ snsClient })`,
-  `new SmsService({ snsClient })`, `fileStorage` en banners.
+- **Proveedores externos** (correo, SMS, push) van detrás de un puerto en `shared/infra/`, que el service
+  recibe por `deps` (§ 4). `fileStorage` en banners sigue el mismo patrón.
 
 **Excepciones deliberadas** (adaptadores de infraestructura, fuera de la regla):
 
@@ -251,11 +263,45 @@ generado (`import type { User } from '…/generated/prisma/client'`): son la for
 | `audit-archive.worker.ts` | Purga lotes de `audit_logs` con `auditLogRepository.purgeCreatedBefore` (mantenimiento, no lógica de negocio). |
 | `shared/base/*`, `servers/*`, `*.bootstrap.ts` | Arranque y composición. |
 
+### 4. La lógica de negocio no conoce al proveedor externo
+
+Un service **no importa el SDK de un proveedor**. Correo, SMS y push tienen un puerto en `shared/infra/`, con
+su adaptador al lado:
+
+| Puerto | Adaptador hoy | Lo usa |
+|---|---|---|
+| `EmailSender` (`shared/infra/email-sender.ts`) | `SesEmailSender` (AWS SES) | `email-notification.service.ts` |
+| `SmsSender` (`shared/infra/sms-sender.ts`) | `SnsSmsSender` (AWS SNS) | `sms.service.ts` |
+| `PushSender` (`shared/infra/push-sender.ts`) | `SnsPushSender` (AWS SNS) | `push-notification.service.ts` |
+
+El reparto es: **el service decide qué se manda y a quién no** (plantillas y layout, lista de supresión por
+rebotes duros, modo mock, registro del intento, auditoría, fan-out y conteo de fallos); **el adaptador decide
+cómo se pone en la red** (cliente del SDK, comandos, MIME y su límite de 10 MB, payload APNS/GCM, ciclo de
+vida del endpoint) y es quien llama a `callProvider`.
+
+```ts
+// El negocio habla en sus términos; el adaptador traduce.
+await this.emailSender.send({ to, subject, html, attachments }, { notificationId });
+```
+
+Cambiar de proveedor (SendGrid, Twilio, FCM) es escribir otro adaptador del mismo puerto: ningún service
+cambia. En tests, el puerto se reemplaza por un doble (`new SmsService({ smsSender: fake })`) y la receta del
+proveedor se prueba aparte, en `shared/infra/*-sender.test.ts`.
+
+> `PushSender` devuelve una `DeviceRef`: la referencia opaca del dispositivo en el proveedor (en SNS, el
+> EndpointArn; en FCM sería el registration token). El negocio la guarda y la devuelve sin interpretarla, así
+> que cambiar de proveedor no cambia el modelo de datos.
+
+Lo verifica `tests/unit/guards/provider-calls.test.ts`: el SDK de un proveedor solo se importa en
+`src/shared/infra/`.
+
 ---
 
 ## Checklist para un feature nuevo
 
 - [ ] El service recibe repos/colaboradores por `constructor(deps = {})` y los usa vía `this.`.
+- [ ] Cada repositorio tipado con su contrato mínimo (`Pick<typeof repo, …>` como `XRepositoryPort`).
+- [ ] Nada del SDK de un proveedor externo en el service: va detrás de su puerto en `shared/infra/`.
 - [ ] Exporta la instancia **y** la clase.
 - [ ] No usa el cliente de Prisma: si necesitas un filtro o un `include`, agrega un método con nombre de
       negocio al repositorio (los tipos de las filas sí, con `import type`).
@@ -286,9 +332,17 @@ Las plantillas de código actualizadas están en [`implementation-patterns.md`](
 | Un repositorio no extiende `PrismaRepository` | L |
 | Un service exporta la instancia sin exportar también la clase | D |
 | Un service importa repositorios sin recibirlos por `constructor(deps = {})` | D |
+| Un service tipa un repositorio con `typeof repo` en vez de su contrato mínimo, sin pasarlo entero a otro colaborador | I |
 
-Si falla, la corrección casi siempre es mover la consulta, el enum o el `include` a su lugar. No se
-arregla relajando la guarda.
+Y `tests/unit/guards/provider-calls.test.ts` falla si:
+
+| Regla | Principio |
+|---|---|
+| El SDK de un proveedor externo se importa fuera de `src/shared/infra/` | D |
+| Un cliente SES/SNS/S3 se crea sin `AWS_CLIENT_OPTIONS` (reintentos duplicados con `callProvider`) | — |
+
+Si falla, la corrección casi siempre es mover la consulta, el enum, el `include` o la llamada al proveedor a
+su lugar. No se arregla relajando la guarda.
 
 Lo que la guarda **no** puede medir (y queda a criterio de revisión): si un service mezcla
 responsabilidades. Como referencia, ninguno pasa de ~600 líneas y los que superan 400
@@ -303,10 +357,12 @@ Con lo anterior, pasar a hexagonal es sobre todo **mover y renombrar**:
 | Hoy (capas + SOLID) | Hexagonal |
 |---|---|
 | Sub-services de una fachada (`token-refresh.service.ts`) | `application/use-cases/` |
-| Contrato implícito del repositorio (`findByNames`, `findActive`) | `domain/ports/*.ts` (interfaces) |
+| `XRepositoryPort = Pick<typeof repo, …>` en el service | `domain/ports/*.ts` (interfaces) |
 | Repositorios (`extends PrismaRepository`) | `infrastructure/adapters/prisma/` |
 | `UnitOfWork` | Puerto `UnitOfWork` + adaptador Prisma (ya está separado) |
+| `EmailSender` / `SmsSender` / `PushSender` + su adaptador | Puertos de salida + `infrastructure/adapters/` (ya está así) |
 | `export default Object.assign(new X(), { X })` con defaults | *Composition root* que arma todo en un solo lugar |
 
-Lo que faltaría: definir los puertos de forma explícita (en TypeScript serían `interface`) y
-crear el composition root. Los `include` ya viven en los repositorios.
+Lo que faltaría: subir los contratos de repositorio de `Pick<typeof repo, …>` a `interface` propia (hoy se
+derivan del repositorio real a propósito: no se pueden desincronizar) y crear el composition root. Los puertos
+de los proveedores externos ya son `interface` explícitas, y los `include` ya viven en los repositorios.

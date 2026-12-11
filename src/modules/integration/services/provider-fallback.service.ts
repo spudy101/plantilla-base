@@ -28,8 +28,11 @@ const PROVIDER_BY_PRODUCT: Record<string, string> = {
 
 const providerName = (product: string) => PROVIDER_BY_PRODUCT[product] ?? product;
 
+/** Lo único que se usa de providerFallbackEventRepository (SOLID: I). */
+type ProviderFallbackEventRepositoryPort = Pick<typeof providerFallbackEventRepository, 'closeFallback' | 'openFallback'>;
+
 class ProviderFallbackService {
-  providerFallbackEventRepository: typeof providerFallbackEventRepository;
+  providerFallbackEventRepository: ProviderFallbackEventRepositoryPort;
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las reales. */
   constructor(deps: ProviderFallbackService.Deps = {}) {
@@ -102,7 +105,7 @@ class ProviderFallbackService {
 // eslint-disable-next-line @typescript-eslint/no-namespace
 namespace ProviderFallbackService {
   export interface Deps {
-    providerFallbackEventRepository?: typeof providerFallbackEventRepository;
+    providerFallbackEventRepository?: ProviderFallbackEventRepositoryPort;
   }
 }
 

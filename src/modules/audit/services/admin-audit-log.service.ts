@@ -33,8 +33,11 @@ const CSV_COLUMNS = [
   'created_at'
 ];
 
+/** Lo único que se usa de auditLogRepository (SOLID: I). */
+type AuditLogRepositoryPort = Pick<typeof auditLogRepository, 'findByIdFull' | 'searchForExport' | 'searchPaginated'>;
+
 class AdminAuditLogService {
-  auditLogRepository: typeof auditLogRepository;
+  auditLogRepository: AuditLogRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -163,7 +166,7 @@ async function _streamXlsx(res: Response, rows: ExportRow[], truncated: boolean)
 namespace AdminAuditLogService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    auditLogRepository?: typeof auditLogRepository;
+    auditLogRepository?: AuditLogRepositoryPort;
   }
 }
 

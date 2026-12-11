@@ -16,8 +16,11 @@ function _pickPreferenceFields(data: PreferenceInput): PreferenceInput {
   ) as PreferenceInput;
 }
 
+/** Lo único que se usa de userNotificationPreferenceRepository (SOLID: I). */
+type UserNotificationPreferenceRepositoryPort = Pick<typeof userNotificationPreferenceRepository, 'findByUser' | 'upsert'>;
+
 class NotificationPreferenceService {
-  userNotificationPreferenceRepository: typeof userNotificationPreferenceRepository;
+  userNotificationPreferenceRepository: UserNotificationPreferenceRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones reales:
@@ -63,7 +66,7 @@ class NotificationPreferenceService {
 namespace NotificationPreferenceService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userNotificationPreferenceRepository?: typeof userNotificationPreferenceRepository;
+    userNotificationPreferenceRepository?: UserNotificationPreferenceRepositoryPort;
   }
 }
 

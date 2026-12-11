@@ -45,14 +45,23 @@ const SUPPORTED_ALGORITHM = -7;
 
 const CHALLENGE_BYTES = 32; // bytes para crypto.randomBytes
 
+/** Lo único que se usa de biometricChallengeRepository (SOLID: I). */
+type BiometricChallengeRepositoryPort = Pick<typeof biometricChallengeRepository, 'create' | 'findValid' | 'markAsUsed'>;
+/** Lo único que se usa de biometricCredentialRepository (SOLID: I). */
+type BiometricCredentialRepositoryPort = Pick<typeof biometricCredentialRepository, 'create' | 'deactivate' | 'findAllByUser' | 'findByCredentialId' | 'findByIdAndUser' | 'findByUserAndDevice' | 'updateAfterLogin'>;
+/** Lo único que se usa de trustedDeviceRepository (SOLID: I). */
+type TrustedDeviceRepositoryPort = Pick<typeof trustedDeviceRepository, 'findByFingerprint' | 'findById' | 'updateLastSeen'>;
+/** Lo único que se usa de userLoginAttemptRepository (SOLID: I). */
+type UserLoginAttemptRepositoryPort = Pick<typeof userLoginAttemptRepository, 'recordAttempt'>;
+
 class AuthBiometricService {
   userRepository: typeof userRepository;
-  userLoginAttemptRepository: typeof userLoginAttemptRepository;
-  trustedDeviceRepository: typeof trustedDeviceRepository;
+  userLoginAttemptRepository: UserLoginAttemptRepositoryPort;
+  trustedDeviceRepository: TrustedDeviceRepositoryPort;
   privacyPolicyRepository: typeof privacyPolicyRepository;
   consentRecorder: typeof consentRecorder;
-  biometricCredentialRepository: typeof biometricCredentialRepository;
-  biometricChallengeRepository: typeof biometricChallengeRepository;
+  biometricCredentialRepository: BiometricCredentialRepositoryPort;
+  biometricChallengeRepository: BiometricChallengeRepositoryPort;
   userSessionRepository: typeof userSessionRepository;
   verifySignature: typeof verifyEs256Signature;
   notifier: typeof notifier;
@@ -528,12 +537,12 @@ namespace AuthBiometricService {
     sessionIssuer?: InstanceType<typeof SessionIssuerService>;
     policyGate?: InstanceType<typeof LoginPolicyGateService>;
     userRepository?: typeof userRepository;
-    userLoginAttemptRepository?: typeof userLoginAttemptRepository;
-    trustedDeviceRepository?: typeof trustedDeviceRepository;
+    userLoginAttemptRepository?: UserLoginAttemptRepositoryPort;
+    trustedDeviceRepository?: TrustedDeviceRepositoryPort;
     privacyPolicyRepository?: typeof privacyPolicyRepository;
     consentRecorder?: typeof consentRecorder;
-    biometricCredentialRepository?: typeof biometricCredentialRepository;
-    biometricChallengeRepository?: typeof biometricChallengeRepository;
+    biometricCredentialRepository?: BiometricCredentialRepositoryPort;
+    biometricChallengeRepository?: BiometricChallengeRepositoryPort;
     userSessionRepository?: typeof userSessionRepository;
     verifySignature?: typeof verifyEs256Signature;
     notifier?: typeof notifier;
