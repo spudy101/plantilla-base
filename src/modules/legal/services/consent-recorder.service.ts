@@ -20,10 +20,17 @@ import privacyPolicyRepository from '../repositories/privacy-policy.repository';
 import constantsModule from '../../../shared/constants';
 const { CONSENT_TYPE_CODES } = constantsModule;
 
+/** Lo único que se usa de consentTypeRepository (SOLID: I). */
+type ConsentTypeRepositoryPort = Pick<typeof consentTypeRepository, 'findByCode'>;
+/** Lo único que se usa de privacyPolicyRepository (SOLID: I). */
+type PrivacyPolicyRepositoryPort = Pick<typeof privacyPolicyRepository, 'findActive'>;
+/** Lo único que se usa de userConsentRepository (SOLID: I). */
+type UserConsentRepositoryPort = Pick<typeof userConsentRepository, 'grant'>;
+
 class ConsentRecorderService {
-  consentTypeRepository: typeof consentTypeRepository;
-  userConsentRepository: typeof userConsentRepository;
-  privacyPolicyRepository: typeof privacyPolicyRepository;
+  consentTypeRepository: ConsentTypeRepositoryPort;
+  userConsentRepository: UserConsentRepositoryPort;
+  privacyPolicyRepository: PrivacyPolicyRepositoryPort;
 
   /**
    * @param {object} [deps]
@@ -99,9 +106,9 @@ class ConsentRecorderService {
 namespace ConsentRecorderService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    consentTypeRepository?: typeof consentTypeRepository;
-    userConsentRepository?: typeof userConsentRepository;
-    privacyPolicyRepository?: typeof privacyPolicyRepository;
+    consentTypeRepository?: ConsentTypeRepositoryPort;
+    userConsentRepository?: UserConsentRepositoryPort;
+    privacyPolicyRepository?: PrivacyPolicyRepositoryPort;
   }
 }
 

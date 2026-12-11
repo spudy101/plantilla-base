@@ -18,9 +18,14 @@ const { SECURITY, AUTH_ERROR_CODES, jwt: jwtConfig } = constantsModule;
 import auditModule from '../../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findByIdWithRole'>;
+/** Lo único que se usa de userSessionRepository (SOLID: I). */
+type UserSessionRepositoryPort = Pick<typeof userSessionRepository, 'closeSession' | 'findById' | 'updateJtiAndLastAccess'>;
+
 class TokenRefreshService {
-  userRepository: typeof userRepository;
-  userSessionRepository: typeof userSessionRepository;
+  userRepository: UserRepositoryPort;
+  userSessionRepository: UserSessionRepositoryPort;
 
   /**
    * @param {object} [deps] Dependencias inyectables (SOLID: D). Las provee la fachada
@@ -293,8 +298,8 @@ class TokenRefreshService {
 namespace TokenRefreshService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userRepository?: typeof userRepository;
-    userSessionRepository?: typeof userSessionRepository;
+    userRepository?: UserRepositoryPort;
+    userSessionRepository?: UserSessionRepositoryPort;
   }
 }
 

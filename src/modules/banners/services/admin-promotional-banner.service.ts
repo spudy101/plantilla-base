@@ -18,8 +18,11 @@ const IMAGE_S3_PREFIX = 'promotional/banners';
 
 const ENTITY_META = { entityType: 'SystemGlobalConfig', entityTable: 'system_global_config' };
 
+/** Lo único que se usa de systemGlobalConfigRepository (SOLID: I). */
+type SystemGlobalConfigRepositoryPort = Pick<typeof systemGlobalConfigRepository, 'findActive' | 'update'>;
+
 class PromotionalBannerService {
-  systemGlobalConfigRepository: typeof systemGlobalConfigRepository;
+  systemGlobalConfigRepository: SystemGlobalConfigRepositoryPort;
   fileStorage: typeof S3Util;
 
   /**
@@ -177,7 +180,7 @@ class PromotionalBannerService {
 namespace PromotionalBannerService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    systemGlobalConfigRepository?: typeof systemGlobalConfigRepository;
+    systemGlobalConfigRepository?: SystemGlobalConfigRepositoryPort;
     fileStorage?: typeof S3Util;
   }
 }

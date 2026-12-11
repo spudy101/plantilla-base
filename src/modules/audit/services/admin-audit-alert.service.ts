@@ -13,9 +13,12 @@ import type { AlertsAcknowledged } from '../responses/admin-audit-alert.response
 import { pageMetadata, pageRequest } from '../../../shared/http/pagination';
 import type { AuditAlertListQuery } from '../requests/audit.request';
 
+/** Lo único que se usa de auditAlertRepository (SOLID: I). */
+type AuditAlertRepositoryPort = Pick<typeof auditAlertRepository, 'acknowledge' | 'acknowledgeBulk' | 'countPending' | 'findAllFiltered' | 'findById'>;
+
 class AdminAuditAlertService {
   notifier: typeof notifier;
-  auditAlertRepository: typeof auditAlertRepository;
+  auditAlertRepository: AuditAlertRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -110,7 +113,7 @@ namespace AdminAuditAlertService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     notifier?: typeof notifier;
-    auditAlertRepository?: typeof auditAlertRepository;
+    auditAlertRepository?: AuditAlertRepositoryPort;
   }
 }
 

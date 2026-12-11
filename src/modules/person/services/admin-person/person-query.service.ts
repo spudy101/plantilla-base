@@ -5,7 +5,8 @@
 
 import iamModule from '../../../iam';
 const { userRepository, roleRepository } = iamModule;
-type UserRepositoryPort = (typeof iamModule)['userRepository'];
+/** Filtros del listado, tal como los acepta el repositorio. */
+type UserListFilters = NonNullable<Parameters<(typeof userRepository)['findAllPaginated']>[0]>;
 import AppError from '../../../../shared/http/app-error.util';
 import constantsModule from '../../../../shared/constants';
 const { CLIENT_ROLE_NAMES } = constantsModule;
@@ -17,9 +18,14 @@ import { pageOf, pageRequest } from '../../../../shared/http/pagination';
 import type { DeletedPersonListQuery, PersonListQuery } from '../../requests/person.request';
 const { audit } = auditModule;
 
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findAllPaginated' | 'findByUserId'>;
+/** Lo único que se usa de roleRepository (SOLID: I). */
+type RoleRepositoryPort = Pick<typeof roleRepository, 'findByNames'>;
+
 class PersonQueryService {
-  userRepository: typeof userRepository;
-  roleRepository: typeof roleRepository;
+  userRepository: UserRepositoryPort;
+  roleRepository: RoleRepositoryPort;
 
   /**
    * @param {object} [deps] Dependencias inyectables (SOLID: D). Las provee la fachada
@@ -36,7 +42,7 @@ class PersonQueryService {
 
   async list(query: PersonListQuery, adminUserId: string) {
     const page = pageRequest(query);
-    const filters: NonNullable<Parameters<UserRepositoryPort['findAllPaginated']>[0]> = { isActive: query.isActive ?? undefined };
+    const filters: UserListFilters = { isActive: query.isActive ?? undefined };
 
     // El listado de clientes SOLO muestra usuarios con rol CLIENTE o CLIENTE_VERIFICADO
     // (espejo de admin-user.service, que se limita a INTERNAL_ROLE_NAMES). Si llega roleId,
@@ -152,8 +158,8 @@ class PersonQueryService {
 namespace PersonQueryService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userRepository?: typeof userRepository;
-    roleRepository?: typeof roleRepository;
+    userRepository?: UserRepositoryPort;
+    roleRepository?: RoleRepositoryPort;
   }
 }
 

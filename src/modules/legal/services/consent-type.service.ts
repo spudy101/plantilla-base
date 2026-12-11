@@ -15,8 +15,11 @@ import { pageOf, pageRequest } from '../../../shared/http/pagination';
 import type { ConsentTypeListQuery } from '../requests/legal.request';
 const { audit } = auditModule;
 
+/** Lo único que se usa de consentTypeRepository (SOLID: I). */
+type ConsentTypeRepositoryPort = Pick<typeof consentTypeRepository, 'create' | 'findAllPaginated' | 'findAnyByCode' | 'findById' | 'update'>;
+
 class ConsentTypeService {
-  consentTypeRepository: typeof consentTypeRepository;
+  consentTypeRepository: ConsentTypeRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -154,7 +157,7 @@ namespace ConsentTypeService {
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    consentTypeRepository?: typeof consentTypeRepository;
+    consentTypeRepository?: ConsentTypeRepositoryPort;
     notifier?: typeof notifier;
   }
 }

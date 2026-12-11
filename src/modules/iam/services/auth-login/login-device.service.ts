@@ -18,8 +18,11 @@ const { notifications } = constantsModule;
 import auditModule from '../../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de trustedDeviceRepository (SOLID: I). */
+type TrustedDeviceRepositoryPort = Pick<typeof trustedDeviceRepository, 'countTrusted' | 'create' | 'findByFingerprint' | 'updateLastSeen'>;
+
 class LoginDeviceService {
-  trustedDeviceRepository: typeof trustedDeviceRepository;
+  trustedDeviceRepository: TrustedDeviceRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -205,7 +208,7 @@ class LoginDeviceService {
 namespace LoginDeviceService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    trustedDeviceRepository?: typeof trustedDeviceRepository;
+    trustedDeviceRepository?: TrustedDeviceRepositoryPort;
     notifier?: typeof notifier;
   }
 }

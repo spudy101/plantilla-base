@@ -39,11 +39,20 @@ type PageUser = Awaited<ReturnType<typeof userRepository.findActivePageByRoleNam
 const chunks = <T>(items: readonly T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
+/** Lo único que se usa de globalNotificationRepo (SOLID: I). */
+type GlobalNotificationRepoPort = Pick<typeof globalNotificationRepo, 'claimDue' | 'finish' | 'recordPage'>;
+/** Lo único que se usa de userNotificationPreferenceRepo (SOLID: I). */
+type UserNotificationPreferenceRepoPort = Pick<typeof userNotificationPreferenceRepo, 'findByUsers'>;
+/** Lo único que se usa de userPushTokenRepo (SOLID: I). */
+type UserPushTokenRepoPort = Pick<typeof userPushTokenRepo, 'deactivateTokens' | 'findActiveByUsers'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findActivePageByRoleNames'>;
+
 class NotificationBatchService {
-  userRepository: typeof userRepository;
-  globalNotificationRepo: typeof globalNotificationRepo;
-  userNotificationPreferenceRepo: typeof userNotificationPreferenceRepo;
-  userPushTokenRepo: typeof userPushTokenRepo;
+  userRepository: UserRepositoryPort;
+  globalNotificationRepo: GlobalNotificationRepoPort;
+  userNotificationPreferenceRepo: UserNotificationPreferenceRepoPort;
+  userPushTokenRepo: UserPushTokenRepoPort;
   emailService: typeof emailService;
   pushService: typeof pushService;
   rateLimitService: typeof rateLimitService;
@@ -195,10 +204,10 @@ class NotificationBatchService {
 namespace NotificationBatchService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userRepository?: typeof userRepository;
-    globalNotificationRepo?: typeof globalNotificationRepo;
-    userNotificationPreferenceRepo?: typeof userNotificationPreferenceRepo;
-    userPushTokenRepo?: typeof userPushTokenRepo;
+    userRepository?: UserRepositoryPort;
+    globalNotificationRepo?: GlobalNotificationRepoPort;
+    userNotificationPreferenceRepo?: UserNotificationPreferenceRepoPort;
+    userPushTokenRepo?: UserPushTokenRepoPort;
     emailService?: typeof emailService;
     pushService?: typeof pushService;
     rateLimitService?: typeof rateLimitService;

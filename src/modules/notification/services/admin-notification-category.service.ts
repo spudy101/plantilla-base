@@ -38,9 +38,14 @@ function _toColumns(data: Record<string, unknown> = {}): NotificationCategoryInp
   return columns as NotificationCategoryInput;
 }
 
+/** Lo único que se usa de notificationCategoryRepository (SOLID: I). */
+type NotificationCategoryRepositoryPort = Pick<typeof notificationCategoryRepository, 'codeExists' | 'create' | 'delete' | 'findAllPaginated' | 'findById' | 'update'>;
+/** Lo único que se usa de notificationTypeRepository (SOLID: I). */
+type NotificationTypeRepositoryPort = Pick<typeof notificationTypeRepository, 'countByCategory'>;
+
 class NotificationCategoryService {
-  notificationCategoryRepository: typeof notificationCategoryRepository;
-  notificationTypeRepository: typeof notificationTypeRepository;
+  notificationCategoryRepository: NotificationCategoryRepositoryPort;
+  notificationTypeRepository: NotificationTypeRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -160,8 +165,8 @@ class NotificationCategoryService {
 namespace NotificationCategoryService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    notificationCategoryRepository?: typeof notificationCategoryRepository;
-    notificationTypeRepository?: typeof notificationTypeRepository;
+    notificationCategoryRepository?: NotificationCategoryRepositoryPort;
+    notificationTypeRepository?: NotificationTypeRepositoryPort;
   }
 }
 

@@ -9,8 +9,11 @@ import type { AdminUserConsentListQuery, ConsentHistoryQuery } from '../requests
 type ConsentFilters = NonNullable<Parameters<(typeof userConsentRepository)['findAllPaginatedForAdmin']>[0]>;
 const { audit } = auditModule;
 
+/** Lo único que se usa de userConsentRepository (SOLID: I). */
+type UserConsentRepositoryPort = Pick<typeof userConsentRepository, 'findAllPaginatedForAdmin' | 'findHistoryByUser'>;
+
 class AdminUserConsentService {
-  userConsentRepository: typeof userConsentRepository;
+  userConsentRepository: UserConsentRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -80,7 +83,7 @@ class AdminUserConsentService {
 namespace AdminUserConsentService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userConsentRepository?: typeof userConsentRepository;
+    userConsentRepository?: UserConsentRepositoryPort;
   }
 }
 

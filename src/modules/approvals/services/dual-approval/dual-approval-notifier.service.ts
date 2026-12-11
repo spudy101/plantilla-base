@@ -22,8 +22,11 @@ import type { ApprovalRequest } from '../../../../shared/database/generated/pris
 
 const NOTIF_DUAL_APPROVAL_RESOLVED = 'DUAL_APPROVAL_RESOLVED';
 
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findActiveUsersByRoleNames'>;
+
 class DualApprovalNotifierService {
-  userRepository: typeof userRepository;
+  userRepository: UserRepositoryPort;
   notifier: typeof notifier;
 
   /** @param {object} [deps] Dependencias inyectables (SOLID: D). */
@@ -96,7 +99,7 @@ class DualApprovalNotifierService {
 namespace DualApprovalNotifierService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userRepository?: typeof userRepository;
+    userRepository?: UserRepositoryPort;
     notifier?: typeof notifier;
   }
 }

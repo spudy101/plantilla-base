@@ -26,10 +26,13 @@ const { assertNotDeleted, requirePerson } = personGuardsModule;
 import auditModule from '../../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findAdminTarget' | 'update' | 'updatePassword'>;
+
 class PersonCredentialsService {
   unitOfWork: typeof unitOfWork;
   profileHelper: typeof ProfileHelper;
-  userRepository: typeof userRepository;
+  userRepository: UserRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -354,7 +357,7 @@ namespace PersonCredentialsService {
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
     profileHelper?: typeof ProfileHelper;
-    userRepository?: typeof userRepository;
+    userRepository?: UserRepositoryPort;
     notifier?: typeof notifier;
   }
 }

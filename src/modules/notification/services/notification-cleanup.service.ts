@@ -8,10 +8,17 @@ import errorMessageModule from '../../../shared/utils/error-message.util';
 const { errorMessage } = errorMessageModule;
 
 
+/** Lo único que se usa de notificationRepo (SOLID: I). */
+type NotificationRepoPort = Pick<typeof notificationRepo, 'deleteOldRead'>;
+/** Lo único que se usa de userPushTokenRepo (SOLID: I). */
+type UserPushTokenRepoPort = Pick<typeof userPushTokenRepo, 'deleteOldInactive'>;
+/** Lo único que se usa de verificationCodeRepo (SOLID: I). */
+type VerificationCodeRepoPort = Pick<typeof verificationCodeRepo, 'deleteExpired' | 'deleteOldVerified'>;
+
 class NotificationCleanupService {
-  notificationRepo: typeof notificationRepo;
-  userPushTokenRepo: typeof userPushTokenRepo;
-  verificationCodeRepo: typeof verificationCodeRepo;
+  notificationRepo: NotificationRepoPort;
+  userPushTokenRepo: UserPushTokenRepoPort;
+  verificationCodeRepo: VerificationCodeRepoPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -66,9 +73,9 @@ class NotificationCleanupService {
 namespace NotificationCleanupService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    notificationRepo?: typeof notificationRepo;
-    userPushTokenRepo?: typeof userPushTokenRepo;
-    verificationCodeRepo?: typeof verificationCodeRepo;
+    notificationRepo?: NotificationRepoPort;
+    userPushTokenRepo?: UserPushTokenRepoPort;
+    verificationCodeRepo?: VerificationCodeRepoPort;
   }
 }
 

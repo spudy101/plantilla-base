@@ -77,11 +77,20 @@ const providerErrorCode = (error: unknown) => {
   return code === null || code === 'Error' ? null : String(code);
 };
 
+/** Lo único que se usa de deliveryRepo (SOLID: I). */
+type DeliveryRepoPort = Pick<typeof deliveryRepo, 'claimDue' | 'createForNotification' | 'markSent' | 'markSkipped' | 'recordFailure'>;
+/** Lo único que se usa de notificationRepo (SOLID: I). */
+type NotificationRepoPort = Pick<typeof notificationRepo, 'findByIdWithType'>;
+/** Lo único que se usa de userPushTokenRepo (SOLID: I). */
+type UserPushTokenRepoPort = Pick<typeof userPushTokenRepo, 'deactivateTokens' | 'findActiveByUser'>;
+/** Lo único que se usa de userRepo (SOLID: I). */
+type UserRepoPort = Pick<typeof userRepo, 'findByUserId'>;
+
 class NotificationDeliveryService {
-  notificationRepo: typeof notificationRepo;
-  deliveryRepo: typeof deliveryRepo;
-  userRepo: typeof userRepo;
-  userPushTokenRepo: typeof userPushTokenRepo;
+  notificationRepo: NotificationRepoPort;
+  deliveryRepo: DeliveryRepoPort;
+  userRepo: UserRepoPort;
+  userPushTokenRepo: UserPushTokenRepoPort;
   emailService: typeof emailService;
   pushService: typeof pushService;
   smsService: typeof smsService;
@@ -413,10 +422,10 @@ namespace NotificationDeliveryService {
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    notificationRepo?: typeof notificationRepo;
-    deliveryRepo?: typeof deliveryRepo;
-    userRepo?: typeof userRepo;
-    userPushTokenRepo?: typeof userPushTokenRepo;
+    notificationRepo?: NotificationRepoPort;
+    deliveryRepo?: DeliveryRepoPort;
+    userRepo?: UserRepoPort;
+    userPushTokenRepo?: UserPushTokenRepoPort;
     emailService?: typeof emailService;
     pushService?: typeof pushService;
     smsService?: typeof smsService;

@@ -45,10 +45,17 @@ const CLIENT_SAFE_AUDIT_ACTIONS = [
   'PRIVACY_POLICY_ACCEPTED'
 ];
 
+/** Lo único que se usa de auditLogRepository (SOLID: I). */
+type AuditLogRepositoryPort = Pick<typeof auditLogRepository, 'findClientSafeByUser'>;
+/** Lo único que se usa de userChangeLogRepository (SOLID: I). */
+type UserChangeLogRepositoryPort = Pick<typeof userChangeLogRepository, 'findExternalChangesByUserId'>;
+/** Lo único que se usa de userSessionRepository (SOLID: I). */
+type UserSessionRepositoryPort = Pick<typeof userSessionRepository, 'findByIdsWithDeviceForUser'>;
+
 class UserActivityService {
-  auditLogRepository: typeof auditLogRepository;
-  userChangeLogRepository: typeof userChangeLogRepository;
-  userSessionRepository: typeof userSessionRepository;
+  auditLogRepository: AuditLogRepositoryPort;
+  userChangeLogRepository: UserChangeLogRepositoryPort;
+  userSessionRepository: UserSessionRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -136,9 +143,9 @@ class UserActivityService {
 namespace UserActivityService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    auditLogRepository?: typeof auditLogRepository;
-    userChangeLogRepository?: typeof userChangeLogRepository;
-    userSessionRepository?: typeof userSessionRepository;
+    auditLogRepository?: AuditLogRepositoryPort;
+    userChangeLogRepository?: UserChangeLogRepositoryPort;
+    userSessionRepository?: UserSessionRepositoryPort;
   }
 }
 

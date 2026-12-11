@@ -32,19 +32,34 @@ const { audit } = auditModule;
 
 // === RF-AUTH-01: Registro de Usuario (confirmación de correo y celular) ===
 
+/** Lo único que se usa de countryRepository (SOLID: I). */
+type CountryRepositoryPort = Pick<typeof countryRepository, 'findByCode'>;
+/** Lo único que se usa de documentTypeRepository (SOLID: I). */
+type DocumentTypeRepositoryPort = Pick<typeof documentTypeRepository, 'findById'>;
+/** Lo único que se usa de genderRepository (SOLID: I). */
+type GenderRepositoryPort = Pick<typeof genderRepository, 'exists'>;
+/** Lo único que se usa de personRepository (SOLID: I). */
+type PersonRepositoryPort = Pick<typeof personRepository, 'create' | 'findByNationalId'>;
+/** Lo único que se usa de privacyPolicyRepository (SOLID: I). */
+type PrivacyPolicyRepositoryPort = Pick<typeof privacyPolicyRepository, 'findActive'>;
+/** Lo único que se usa de roleRepository (SOLID: I). */
+type RoleRepositoryPort = Pick<typeof roleRepository, 'findByName'>;
+/** Lo único que se usa de userNotificationPreferenceRepository (SOLID: I). */
+type UserNotificationPreferenceRepositoryPort = Pick<typeof userNotificationPreferenceRepository, 'upsert'>;
+
 class AuthRegisterService {
   unitOfWork: typeof unitOfWork;
   userRepository: typeof userRepository;
-  personRepository: typeof personRepository;
+  personRepository: PersonRepositoryPort;
   personContactRepository: typeof personContactRepository;
-  documentTypeRepository: typeof documentTypeRepository;
-  userNotificationPreferenceRepository: typeof userNotificationPreferenceRepository;
-  countryRepository: typeof countryRepository;
-  privacyPolicyRepository: typeof privacyPolicyRepository;
+  documentTypeRepository: DocumentTypeRepositoryPort;
+  userNotificationPreferenceRepository: UserNotificationPreferenceRepositoryPort;
+  countryRepository: CountryRepositoryPort;
+  privacyPolicyRepository: PrivacyPolicyRepositoryPort;
   consentRecorder: typeof consentRecorder;
-  genderRepository: typeof genderRepository;
+  genderRepository: GenderRepositoryPort;
   verificationCodeRepository: typeof verificationCodeRepository;
-  roleRepository: typeof roleRepository;
+  roleRepository: RoleRepositoryPort;
   userSessionRepository: typeof userSessionRepository;
   notifier: typeof notifier;
   sessionIssuer: InstanceType<typeof SessionIssuerService>;
@@ -466,16 +481,16 @@ namespace AuthRegisterService {
     credentialReset?: InstanceType<typeof CredentialResetService>;
     unitOfWork?: typeof unitOfWork;
     userRepository?: typeof userRepository;
-    personRepository?: typeof personRepository;
+    personRepository?: PersonRepositoryPort;
     personContactRepository?: typeof personContactRepository;
-    documentTypeRepository?: typeof documentTypeRepository;
-    userNotificationPreferenceRepository?: typeof userNotificationPreferenceRepository;
-    countryRepository?: typeof countryRepository;
-    privacyPolicyRepository?: typeof privacyPolicyRepository;
+    documentTypeRepository?: DocumentTypeRepositoryPort;
+    userNotificationPreferenceRepository?: UserNotificationPreferenceRepositoryPort;
+    countryRepository?: CountryRepositoryPort;
+    privacyPolicyRepository?: PrivacyPolicyRepositoryPort;
     consentRecorder?: typeof consentRecorder;
-    genderRepository?: typeof genderRepository;
+    genderRepository?: GenderRepositoryPort;
     verificationCodeRepository?: typeof verificationCodeRepository;
-    roleRepository?: typeof roleRepository;
+    roleRepository?: RoleRepositoryPort;
     userSessionRepository?: typeof userSessionRepository;
     notifier?: typeof notifier;
   }

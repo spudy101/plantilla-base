@@ -15,8 +15,11 @@ import auditModule from '../../../audit';
 import type { OtherSessionsClosed, SessionClosed } from '../../responses/auth-login.response';
 const { audit } = auditModule;
 
+/** Lo único que se usa de userSessionRepository (SOLID: I). */
+type UserSessionRepositoryPort = Pick<typeof userSessionRepository, 'closeAllByUserExcept' | 'closeSession' | 'countActive' | 'findActiveByUserAndDevice' | 'findActiveByUserExcept' | 'findById' | 'findOldestActive'>;
+
 class SessionControlService {
-  userSessionRepository: typeof userSessionRepository;
+  userSessionRepository: UserSessionRepositoryPort;
 
   /**
    * @param {object} [deps] Dependencias inyectables (SOLID: D). Las provee la fachada
@@ -220,7 +223,7 @@ class SessionControlService {
 namespace SessionControlService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    userSessionRepository?: typeof userSessionRepository;
+    userSessionRepository?: UserSessionRepositoryPort;
   }
 }
 

@@ -10,10 +10,15 @@ const { MyConsentCatalogDTO, ConsentGrantedDTO } = userConsentDtoModule;
 import auditModule from '../../audit';
 const { audit } = auditModule;
 
+/** Lo único que se usa de consentTypeRepository (SOLID: I). */
+type ConsentTypeRepositoryPort = Pick<typeof consentTypeRepository, 'findAllActive' | 'findByCode' | 'findById'>;
+/** Lo único que se usa de userConsentRepository (SOLID: I). */
+type UserConsentRepositoryPort = Pick<typeof userConsentRepository, 'findCurrentByUser' | 'grant' | 'revoke'>;
+
 class UserConsentService {
   unitOfWork: typeof unitOfWork;
-  consentTypeRepository: typeof consentTypeRepository;
-  userConsentRepository: typeof userConsentRepository;
+  consentTypeRepository: ConsentTypeRepositoryPort;
+  userConsentRepository: UserConsentRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -152,8 +157,8 @@ namespace UserConsentService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
-    consentTypeRepository?: typeof consentTypeRepository;
-    userConsentRepository?: typeof userConsentRepository;
+    consentTypeRepository?: ConsentTypeRepositoryPort;
+    userConsentRepository?: UserConsentRepositoryPort;
   }
 }
 

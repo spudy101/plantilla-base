@@ -20,11 +20,20 @@ import type { NotificationCreated } from '../responses/notification.response';
 const { errorMessage } = errorMessageModule;
 
 
+/** Lo único que se usa de globalNotificationRepo (SOLID: I). */
+type GlobalNotificationRepoPort = Pick<typeof globalNotificationRepo, 'create'>;
+/** Lo único que se usa de notificationRepo (SOLID: I). */
+type NotificationRepoPort = Pick<typeof notificationRepo, 'create'>;
+/** Lo único que se usa de notificationTypeRepo (SOLID: I). */
+type NotificationTypeRepoPort = Pick<typeof notificationTypeRepo, 'findByCode'>;
+/** Lo único que se usa de userNotificationPreferenceRepo (SOLID: I). */
+type UserNotificationPreferenceRepoPort = Pick<typeof userNotificationPreferenceRepo, 'findByUser'>;
+
 class NotificationCreationService {
-  notificationRepo: typeof notificationRepo;
-  globalNotificationRepo: typeof globalNotificationRepo;
-  notificationTypeRepo: typeof notificationTypeRepo;
-  userNotificationPreferenceRepo: typeof userNotificationPreferenceRepo;
+  notificationRepo: NotificationRepoPort;
+  globalNotificationRepo: GlobalNotificationRepoPort;
+  notificationTypeRepo: NotificationTypeRepoPort;
+  userNotificationPreferenceRepo: UserNotificationPreferenceRepoPort;
   notificationDeliveryService: typeof notificationDeliveryService;
 
   /**
@@ -253,10 +262,10 @@ namespace NotificationCreationService {
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    notificationRepo?: typeof notificationRepo;
-    globalNotificationRepo?: typeof globalNotificationRepo;
-    notificationTypeRepo?: typeof notificationTypeRepo;
-    userNotificationPreferenceRepo?: typeof userNotificationPreferenceRepo;
+    notificationRepo?: NotificationRepoPort;
+    globalNotificationRepo?: GlobalNotificationRepoPort;
+    notificationTypeRepo?: NotificationTypeRepoPort;
+    userNotificationPreferenceRepo?: UserNotificationPreferenceRepoPort;
     notificationDeliveryService?: typeof notificationDeliveryService;
   }
 }

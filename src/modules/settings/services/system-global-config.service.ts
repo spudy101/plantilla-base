@@ -13,9 +13,12 @@ const { audit } = auditModule;
 
 const NOTIF_SYSTEM_CONFIG_UPDATED = 'SYSTEM_CONFIG_UPDATED_INTERNAL';
 
+/** Lo único que se usa de systemGlobalConfigRepository (SOLID: I). */
+type SystemGlobalConfigRepositoryPort = Pick<typeof systemGlobalConfigRepository, 'createActive' | 'findActive' | 'update'>;
+
 class SystemGlobalConfigService {
   notifier: typeof notifier;
-  systemGlobalConfigRepository: typeof systemGlobalConfigRepository;
+  systemGlobalConfigRepository: SystemGlobalConfigRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -178,7 +181,7 @@ namespace SystemGlobalConfigService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     notifier?: typeof notifier;
-    systemGlobalConfigRepository?: typeof systemGlobalConfigRepository;
+    systemGlobalConfigRepository?: SystemGlobalConfigRepositoryPort;
   }
 }
 

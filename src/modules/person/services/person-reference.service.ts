@@ -10,8 +10,11 @@ const { audit } = auditModule;
 
 const MAX_REFERENCES_PER_PERSON = 5;
 
+/** Lo único que se usa de personReferenceRepository (SOLID: I). */
+type PersonReferenceRepositoryPort = Pick<typeof personReferenceRepository, 'create' | 'findActiveById' | 'findAllByPersonId' | 'update'>;
+
 class PersonReferenceService {
-  personReferenceRepository: typeof personReferenceRepository;
+  personReferenceRepository: PersonReferenceRepositoryPort;
 
   /**
    * Dependencias inyectables (SOLID: D). Por defecto se usan las implementaciones
@@ -115,7 +118,7 @@ namespace PersonReferenceService {
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    personReferenceRepository?: typeof personReferenceRepository;
+    personReferenceRepository?: PersonReferenceRepositoryPort;
   }
 }
 

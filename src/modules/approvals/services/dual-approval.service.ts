@@ -52,8 +52,11 @@ const AUTO_APPROVE_NOTE = 'Auto-aprobado por super_admin (cuatro ojos omitido po
 // Registro de handlers (IoC). Cada módulo registra su reanudación en el bootstrap.
 const HANDLERS = new Map<string, { onApprove: DualApprovalService.Handler; onReject: DualApprovalService.Handler | null }>();
 
+/** Lo único que se usa de approvalRequestRepository (SOLID: I). */
+type ApprovalRequestRepositoryPort = Pick<typeof approvalRequestRepository, 'create' | 'findAllPaginatedWithUsers' | 'findByIdWithUsers' | 'findPendingByEntityIds' | 'findPendingByEntityOperation' | 'resolve'>;
+
 class DualApprovalService {
-  approvalRequestRepository: typeof approvalRequestRepository;
+  approvalRequestRepository: ApprovalRequestRepositoryPort;
   userRepository: typeof userRepository;
   notifications: typeof notifications;
   notifier: DualApprovalService.Notifier;
@@ -563,7 +566,7 @@ namespace DualApprovalService {
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
     notifier?: Notifier;
-    approvalRequestRepository?: typeof approvalRequestRepository;
+    approvalRequestRepository?: ApprovalRequestRepositoryPort;
     userRepository?: typeof userRepository;
     notifications?: typeof notifications;
   }

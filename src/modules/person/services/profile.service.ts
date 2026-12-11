@@ -26,13 +26,22 @@ const {
   UpdateNamesResponseDTO
 } = profileDtoModule;
 
+/** Lo único que se usa de consentTypeRepository (SOLID: I). */
+type ConsentTypeRepositoryPort = Pick<typeof consentTypeRepository, 'findAllActive'>;
+/** Lo único que se usa de personRepository (SOLID: I). */
+type PersonRepositoryPort = Pick<typeof personRepository, 'findById'>;
+/** Lo único que se usa de userConsentRepository (SOLID: I). */
+type UserConsentRepositoryPort = Pick<typeof userConsentRepository, 'findCurrentByUser'>;
+/** Lo único que se usa de userRepository (SOLID: I). */
+type UserRepositoryPort = Pick<typeof userRepository, 'findByUserId'>;
+
 class ProfileService {
   unitOfWork: typeof unitOfWork;
   profileHelper: typeof ProfileHelper;
-  userRepository: typeof userRepository;
-  personRepository: typeof personRepository;
-  userConsentRepository: typeof userConsentRepository;
-  consentTypeRepository: typeof consentTypeRepository;
+  userRepository: UserRepositoryPort;
+  personRepository: PersonRepositoryPort;
+  userConsentRepository: UserConsentRepositoryPort;
+  consentTypeRepository: ConsentTypeRepositoryPort;
   notifier: typeof notifier;
 
   /**
@@ -538,10 +547,10 @@ namespace ProfileService {
   export interface Deps {
     unitOfWork?: typeof unitOfWork;
     profileHelper?: typeof ProfileHelper;
-    userRepository?: typeof userRepository;
-    personRepository?: typeof personRepository;
-    userConsentRepository?: typeof userConsentRepository;
-    consentTypeRepository?: typeof consentTypeRepository;
+    userRepository?: UserRepositoryPort;
+    personRepository?: PersonRepositoryPort;
+    userConsentRepository?: UserConsentRepositoryPort;
+    consentTypeRepository?: ConsentTypeRepositoryPort;
     notifier?: typeof notifier;
   }
 }

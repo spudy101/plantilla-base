@@ -23,8 +23,11 @@ const VERIFICATION_CODE_MIN = 100000;
 const VERIFICATION_CODE_MAX = 999999;
 const MASKED_CODE_VISIBLE_DIGITS = 2;
 
+/** Lo único que se usa de verificationCodeRepository (SOLID: I). */
+type VerificationCodeRepositoryPort = Pick<typeof verificationCodeRepository, 'create' | 'findActiveByContact' | 'incrementAttempts' | 'markAsVerified' | 'secondsUntilNewCode'>;
+
 class SendVerificationService {
-  verificationCodeRepository: typeof verificationCodeRepository;
+  verificationCodeRepository: VerificationCodeRepositoryPort;
   NotificationUtil: typeof NotificationUtil;
   SmsService: typeof SmsService;
 
@@ -207,7 +210,7 @@ namespace SendVerificationService {
 
   /** Dependencias inyectables (SOLID: D); sin ellas se usan las instancias reales. */
   export interface Deps {
-    verificationCodeRepository?: typeof verificationCodeRepository;
+    verificationCodeRepository?: VerificationCodeRepositoryPort;
     NotificationUtil?: typeof NotificationUtil;
     SmsService?: typeof SmsService;
   }
