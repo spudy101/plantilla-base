@@ -37,7 +37,12 @@ El cliente de Prisma se genera solo antes de `dev`, `build`, `typecheck` y `test
 - Todo repositorio extiende `PrismaRepository` y expone solo lo que su tabla admite.
 - Los services con repositorios los reciben por `constructor(deps = {})` y exportan instancia + clase:
   `export default Object.assign(new XService(), { XService })`.
-- Las llamadas a proveedores externos pasan por `callProvider` (`src/shared/infra/provider-call.util.ts`).
+- Cada repositorio se tipa con el **contrato mínimo** que el service usa:
+  `type XRepositoryPort = Pick<typeof xRepository, 'a' | 'b'>`. Excepción: cuando el objeto viaja entero a otro
+  colaborador (se le pasa `this.repo`, o se reenvía el propio `deps`), ahí lo tipa quien lo recibe.
+- **El SDK de un proveedor externo solo se importa en `src/shared/infra/`.** Correo, SMS y push van detrás de
+  los puertos `EmailSender` / `SmsSender` / `PushSender`, que el service recibe por `deps`; el adaptador es
+  quien llama a `callProvider` (`src/shared/infra/provider-call.util.ts`).
 
 ## Convenciones
 

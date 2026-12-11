@@ -36,7 +36,8 @@ src/
     database/          cliente Prisma, unit of work, extensiones
     http/              AppError, respuestas, paginación, middlewares técnicos
     security/          jwt, hash, cifrado, hmac, totp, firmas
-    infra/             redis, s3, callProvider (circuit breaker, reintentos, timeout)
+    infra/             redis, s3, callProvider (circuit breaker, reintentos, timeout),
+                       puertos y adaptadores de proveedores (email-sender, sms-sender, push-sender)
     observability/     logger, contexto de la operación (AsyncLocalStorage), traza de operaciones
     constants/         constantes técnicas y configuración de entorno
     types/             tipos globales (augmentations de Express, etc.)
@@ -170,7 +171,7 @@ No lo importa: publica un punto de registro y `src/app.ts` le conecta el módulo
 | Registrar un hecho de negocio | `audit.record(acción, { actorId, … })` del index de `modules/audit` |
 | Un job periódico | `modules/<dominio>/workers/` |
 | Integrar un proveedor externo | `modules/<dominio>/providers/` |
-| Llamar a un proveedor externo (SES, S3, SNS…) | `callProvider` de `shared/infra/provider-call.util` (nunca `client.send` suelto) |
+| Llamar a un proveedor externo (SES, S3, SNS…) | Un adaptador en `shared/infra/`, que llama por `callProvider` (nunca el SDK en un service) |
 | Una operación que no se debe ejecutar dos veces aunque el cliente reintente (crear, enviar, cobrar) | `idempotent()` de `shared/http/idempotency` en la ruta (ver docs/idempotency.md) |
 | Un error temporal (reintentar puede funcionar) | `retryable` + `retryAfter` en el `AppError` (ver docs/errors-and-retries.md) |
 | Algo técnico sin negocio (cifrado, Redis, paginación) | `shared/<área>/` |
@@ -178,12 +179,26 @@ No lo importa: publica un punto de registro y `src/app.ts` le conecta el módulo
 
 ## Llamadas a proveedores externos
 
-Toda llamada de red a un proveedor pasa por `callProvider`, que aplica, en este orden: **circuit breaker** del
-producto → **reintentos** con backoff → **timeout** por intento → **una línea de log** por llamada.
+**El SDK del proveedor no entra a un service.** Cada proveedor tiene un puerto en `shared/infra/` (una
+`interface` en términos del negocio) y su adaptador al lado, que es el único que importa el SDK:
+
+| Puerto | Adaptador hoy |
+|---|---|
+| `EmailSender` (`shared/infra/email-sender.ts`) | `SesEmailSender` (AWS SES) |
+| `SmsSender` (`shared/infra/sms-sender.ts`) | `SnsSmsSender` (AWS SNS) |
+| `PushSender` (`shared/infra/push-sender.ts`) | `SnsPushSender` (AWS SNS) |
+
+El service lo recibe por `deps` y habla en sus propios términos
+(`this.emailSender.send({ to, subject, html }, { notificationId })`). Cambiar de proveedor es escribir otro
+adaptador del mismo puerto. El detalle del reparto entre service y adaptador está en
+[`solid.md`](solid.md) § D.4.
+
+Dentro del adaptador, toda llamada de red pasa por `callProvider`, que aplica, en este orden: **circuit
+breaker** del producto → **reintentos** con backoff → **timeout** por intento → **una línea de log** por llamada.
 
 ```ts
 const res = await callProvider({ product: 'ses', endpoint: 'SES:SendEmailCommand', notificationId }, abortSignal =>
-  sesClient.send(command, { abortSignal })
+  this.client.send(command, { abortSignal })
 );
 ```
 
